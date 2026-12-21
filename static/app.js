@@ -118,8 +118,27 @@ function feed(tipo, msg, html) {
     if (cam.length > 60) cam = cam.slice(0, 59) + "…";
     corpo = `<a href="${esc(urlSegura(msg))}" target="_blank" rel="noopener noreferrer"><span class="dom">${esc(dominio(msg))}</span><span class="cam">${esc(cam)}</span></a>`;
   } else corpo = esc(msg);
-  li.innerHTML = `<time>${hora}</time><div class="txt"><span class="rot">${ROTULOS[tipo] || tipo}</span>${corpo}</div>`;
+  if (tipo === "pensamento" || tipo === "texto") {
+    // texto longo: cabeçalho numa linha e o texto abaixo, com parágrafos, recolhido em poucas linhas
+    li.classList.add("bloco");
+    li.innerHTML = `<time>${hora}</time><div class="txt"><span class="rot">${ROTULOS[tipo]}</span></div>
+      <div class="corpo">${corpo}</div>`;
+  } else {
+    li.innerHTML = `<time>${hora}</time><div class="txt"><span class="rot">${ROTULOS[tipo] || tipo}</span>${corpo}</div>`;
+  }
   ol.appendChild(li);
+  if (li.classList.contains("bloco")) {
+    const c = li.querySelector(".corpo");
+    if (c.scrollHeight <= c.clientHeight + 4) li.classList.add("curto");
+    else {
+      const b = Object.assign(document.createElement("button"), { className: "link mais", textContent: "ver mais" });
+      b.addEventListener("click", () => {
+        const aberto = li.classList.toggle("aberto");
+        b.textContent = aberto ? "ver menos" : "ver mais";
+      });
+      li.appendChild(b);
+    }
+  }
   while (ol.children.length > 500) ol.firstElementChild.remove();
   if (perto) ol.scrollTop = ol.scrollHeight;
 
@@ -528,11 +547,33 @@ function ajudaLogin(d) {
     <div class="opcao recomendada">
       <h3>Entre na sua conta Claude</h3>
       <p>Uma janela vai abrir e o navegador vai pedir para você entrar. Use a conta do seu plano Claude
-         (Pro, Max, Team ou Enterprise): o uso fica incluso no plano. Ao terminar, volte aqui: esta tela atualiza sozinha.</p>
+         (Pro, Max, Ultra, Team ou Enterprise): o uso fica incluso no plano. Ao terminar, volte aqui: esta tela atualiza sozinha.</p>
       <div class="botoes"><button class="primary" data-acao="login">Entrar na conta</button>
         <span class="hint">ou rode num terminal:</span></div>
       ${cmdBox(`${exe} auth login`)}
     </div>`;
+}
+
+function ajudaPlanoGratuito(d) {
+  const exe = /\s/.test(d.caminho) ? `"${d.caminho}"` : d.caminho;
+  const email = d.conta?.email ? ` (${esc(d.conta.email)})` : "";
+  return `
+    <div class="opcao recomendada">
+      <h3>O plano gratuito não inclui o Claude Code</h3>
+      <p>Você está conectado${email}, mas no plano gratuito do Claude. O Claude Code, que o Caça-Vagas usa para
+         analisar o currículo e pesquisar vagas, só vem nos planos pagos: <b>Pro</b> (o mais barato), Max, Ultra,
+         Team ou Enterprise.</p>
+      <div class="botoes"><a class="botao" href="https://claude.com/pricing">Ver os planos</a></div>
+    </div>
+    <div class="opcao">
+      <h3>Já assinou ou mudou de plano?</h3>
+      <p>Saia e entre de novo para o Claude Code reconhecer o plano novo. Esta tela atualiza sozinha.</p>
+      ${cmdBox(`${exe} auth logout`)}
+      <div class="botoes"><button data-acao="login">Entrar na conta</button>
+        <span class="hint">ou rode:</span></div>
+      ${cmdBox(`${exe} auth login`)}
+    </div>
+    <p class="hint">Se a sua empresa tem plano Claude Team ou Enterprise com Claude Code, você pode entrar com a conta da empresa.</p>`;
 }
 
 function ajudaTrocarConta(d) {
@@ -540,7 +581,7 @@ function ajudaTrocarConta(d) {
   return `
     <div class="opcao recomendada">
       <h3>Entre com a conta do seu plano Claude</h3>
-      <p>O uso pela assinatura (Pro, Max, Team ou Enterprise) já está incluso no plano. Saia desta conta e entre
+      <p>O uso pela assinatura (Pro, Max, Ultra, Team ou Enterprise) já está incluso no plano. Saia desta conta e entre
          de novo escolhendo <b>conta Claude com assinatura</b> (não a Claude Console/API).</p>
       ${cmdBox(`${exe} auth logout`)}
       <div class="botoes"><button class="primary" data-acao="login">Entrar na conta</button>
@@ -561,7 +602,9 @@ function renderVerificacao(d) {
     check("#chkPronto", "pendente", "");
   } else {
     check("#chkInstalado", "ok", `${esc(d.versao)} · ${esc(d.origem)}<br><span title="${esc(d.caminho)}">${esc(d.caminho)}</span>`, "");
-    if (d.login === true && d.assinatura === false && !d.pronto) {
+    if (d.login === true && d.gratuito) {
+      check("#chkLogin", "erro", esc(d.erro), ajudaPlanoGratuito(d));
+    } else if (d.login === true && d.assinatura === false && !d.pronto) {
       check("#chkLogin", "erro", esc(d.erro), ajudaTrocarConta(d));
     } else if (d.login === true) {
       const c = d.conta;

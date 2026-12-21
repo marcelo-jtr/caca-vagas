@@ -48,8 +48,9 @@ COMO USAR
 
 REQUISITOS
 - Windows 10 ou 11, 64 bits, com WebView2 (já vem com o Edge).
-- Claude Code instalado e com login de uma assinatura Claude (Pro, Max,
-  Team ou Enterprise). Ao abrir, o app confere isso e mostra o que falta.
+- Claude Code instalado e com login de uma assinatura Claude paga (Pro,
+  Max, Ultra, Team ou Enterprise). O plano gratuito não inclui o Claude
+  Code e não funciona. Ao abrir, o app confere isso e mostra o que falta.
 
 SEM GASTO ADICIONAL
 O app só usa a sua assinatura: contas cobradas por uso (chave de API,

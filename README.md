@@ -25,7 +25,7 @@ vagas registradas, as repetidas descartadas, o tempo e o custo. A tabela tem fil
 | **Windows 10 ou 11, 64 bits** | Não há versão para macOS ou Linux do aplicativo (veja [Para desenvolvedores](#para-desenvolvedores)). |
 | **Microsoft Edge WebView2 Runtime** | Desenha a janela do app. Já vem no Windows 11 e na maioria dos Windows 10 atualizados. Se o app não abrir, [baixe aqui](https://developer.microsoft.com/microsoft-edge/webview2/) (opção *Evergreen Bootstrapper*). |
 | **Claude Code instalado** | O app **não traz o Claude Code junto**: ele usa o que está instalado no seu computador. Veja o [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta). |
-| **Assinatura Claude com acesso ao Claude Code** | Plano **Pro, Max, Team ou Enterprise**, com login no Claude Code. O plano gratuito não dá acesso ao Claude Code. Contas cobradas por uso (chave de API, Claude Console, Bedrock, Vertex) são **bloqueadas** de propósito: veja [Sem gasto adicional](#sem-gasto-adicional). |
+| **Assinatura Claude paga** | Plano **Pro, Max, Ultra, Team ou Enterprise**, com login no Claude Code. **O plano gratuito do Claude não funciona**: ele não inclui o Claude Code, e o app avisa isso na tela de verificação. Contas cobradas por uso (chave de API, Claude Console, Bedrock, Vertex) são **bloqueadas** de propósito: veja [Sem gasto adicional](#sem-gasto-adicional). |
 | **Internet** | A pesquisa de vagas é feita na web, em tempo real. |
 
 > **Uso do plano:** cada análise e cada busca consomem o limite do seu plano Claude, sem custo extra.
@@ -37,7 +37,7 @@ vagas registradas, as repetidas descartadas, o tempo e o custo. A tabela tem fil
 
 O Caça-Vagas foi feito para **nunca gerar cobrança além da sua assinatura Claude**:
 
-- **Só funciona com login de assinatura** (Pro, Max, Team ou Enterprise). Antes de cada análise e de
+- **Só funciona com login de assinatura** (Pro, Max, Ultra, Team ou Enterprise). Antes de cada análise e de
   cada busca, o app confere o tipo de conta (`claude auth status`). Se for uma conta cobrada por uso
   (chave de API, Claude Console, Bedrock, Vertex), ele não executa nada e explica como trocar de conta.
 - **Ignora chaves de API do sistema.** Variáveis como `ANTHROPIC_API_KEY` são removidas antes de
@@ -140,7 +140,9 @@ e **Entrar na conta** e um campo para informar o caminho do `claude.exe`. Ela co
 2. **Analisar currículo:** em cerca de 1 minuto aparecem o resumo do perfil e os 5 cargos sugeridos,
    com a aderência de cada um. Desmarque ou edite os cargos se quiser.
 3. **Buscar vagas:** defina a meta (padrão 30) e acompanhe no painel **Processo**. As vagas entram
-   na tabela à medida que são encontradas.
+   na tabela à medida que são encontradas. Em **Atividade ao vivo** aparecem as buscas, as páginas
+   abertas, os comentários do Claude e o raciocínio dele (clique em **ver mais** para ler inteiro, ou
+   desmarque **raciocínio** para escondê-lo).
 4. **Organize:** filtre por texto, compatibilidade mínima, modalidade e status. Clique no cargo para
    abrir o anúncio no seu navegador. Use **Exportar CSV** para levar ao Excel.
 5. **Continuar buscando** procura mais vagas depois, sem repetir as que você já tem.
@@ -176,6 +178,7 @@ Tudo fica salvo: ao reabrir o app, seu perfil, suas vagas e os status continuam 
 |---|---|
 | **"Claude Code não encontrado"** | Instale pelo [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta) ou informe o caminho do `claude.exe` na tela de verificação. O app procura em: variável `CACA_VAGAS_CLAUDE_CLI`, caminho salvo, `claude` no PATH, `%USERPROFILE%\.local\bin`, npm e extensão Claude Code do VS Code, VS Code Insiders, Cursor ou Windsurf. |
 | **"Sem login" / "não há conta conectada"** | Clique em **Entrar na conta** na tela de verificação, ou rode `claude auth login` num terminal. |
+| **"Sua conta está no plano gratuito do Claude"** | O plano gratuito não inclui o Claude Code. Assine um plano pago (o Pro é o mais barato) em [claude.com/pricing](https://claude.com/pricing). Depois rode `claude auth logout` e `claude auth login` para o Claude Code reconhecer o plano novo. |
 | **"Esta conta é cobrada por uso"** | O Claude Code está logado numa chave de API ou na Claude Console. Rode `claude auth logout` e depois `claude auth login`, escolhendo a conta Claude com assinatura. |
 | **"O limite de uso do seu plano Claude foi atingido"** | A busca parou para não gerar gasto. As vagas encontradas ficam salvas. Espere o limite renovar e use **Continuar buscando**, ou reduza a meta. |
 | **Versão portátil: erro ao abrir, "Failed to load Python DLL" ou similar** | Você abriu o programa de dentro do ZIP. Extraia o ZIP inteiro antes (botão direito → Extrair Tudo...). |

@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 NOME = "Caça-Vagas"
-VERSAO = "1.0.1"
+VERSAO = "1.0.2"
 MUTEX = "CacaVagasInstanciaUnica"          # o instalador usa o mesmo nome para saber se o app está aberto
 EMPACOTADO = getattr(sys, "frozen", False)
 RECURSOS = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))

@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark;   /* barras de rolagem e controles seguem o tema */
   --bg: #f6f7f9; --card: #fff; --ink: #1b1f24; --muted: #646d78; --line: #e3e6ea;
   --accent: #2557d6; --accent-soft: #e8eefc; --ok: #1f8a4c; --mid: #b7791f; --low: #c0392b;
   --radius: 10px;
@@ -14,7 +15,7 @@ header { padding: 28px 24px 8px; max-width: 1600px; margin: 0 auto; }
 h1 { margin: 0; font-size: 26px; }
 .sub { margin: 4px 0 0; color: var(--muted); }
 .layout { max-width: 1600px; margin: 0 auto; padding: 16px 24px 48px; display: grid; gap: 16px;
-          grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
+          grid-template-columns: minmax(0, 1fr) 420px; align-items: start; }
 main { display: grid; gap: 16px; min-width: 0; }
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 1fr; }
@@ -158,7 +159,7 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); fon
 .pill.erro { background: color-mix(in srgb, var(--low) 15%, transparent); color: var(--low); }
 
 #etapas { list-style: none; margin: 0 0 14px; padding: 0; }
-#etapas li { position: relative; padding: 0 0 12px 30px; display: grid; font-size: 14px; color: var(--muted); }
+#etapas li { position: relative; padding: 0 0 8px 30px; display: grid; font-size: 14px; color: var(--muted); }
 #etapas li::before { content: ""; position: absolute; left: 4px; top: 3px; width: 12px; height: 12px;
                      border-radius: 50%; border: 2px solid var(--line); background: var(--card); box-sizing: content-box; }
 #etapas li:not(:last-child)::after { content: ""; position: absolute; left: 10px; top: 20px; bottom: 2px;
@@ -190,7 +191,7 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); fon
 .feed-head { display: flex; justify-content: space-between; align-items: center; margin-top: 10px;
              padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; }
 .feed-head label { display: flex; gap: 4px; align-items: center; font-weight: 400; cursor: pointer; }
-#feed { list-style: none; margin: 8px 0 0; padding: 0 4px 0 0; overflow-y: auto; flex: 1; min-height: 160px;
+#feed { list-style: none; margin: 8px 0 0; padding: 0 4px 0 0; overflow-y: auto; flex: 1; min-height: 260px;
         font-size: 13px; display: grid; gap: 6px; align-content: start; }
 #feed li { display: grid; grid-template-columns: 52px 1fr; gap: 6px; align-items: baseline;
            animation: entra .3s ease-out; }
@@ -207,8 +208,21 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); fon
 #feed .pagina .dom { font-weight: 600; }
 #feed .pagina .cam { color: var(--muted); }
 #feed .vaga .rot, #feed .lote .rot { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
-#feed .texto .txt { font-style: italic; }
-#feed .pensamento .txt { color: var(--muted); font-size: 12px; }
+/* blocos de texto longo (raciocínio e comentários do Claude) */
+#feed li.bloco { grid-template-rows: auto auto; row-gap: 4px; }
+#feed li.bloco .corpo { grid-column: 1 / -1; white-space: pre-line; font-size: 13px; line-height: 1.55;
+                        color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+                        border-left: 3px solid var(--accent); border-radius: 6px; padding: 8px 10px;
+                        overflow-wrap: anywhere; max-height: calc(1.55em * 5 + 16px); overflow: hidden;
+                        -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+                        mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+#feed li.bloco.curto .corpo { -webkit-mask-image: none; mask-image: none; }
+#feed li.bloco.aberto .corpo { max-height: none; -webkit-mask-image: none; mask-image: none; }
+#feed li.pensamento .corpo { border-left-color: var(--muted); color: color-mix(in srgb, var(--ink) 88%, var(--muted)); }
+#feed li.texto .corpo { border-left-color: var(--accent); }
+#feed li.bloco .mais { grid-column: 1 / -1; justify-self: start; font-size: 12px; margin-top: -2px; }
+#feed .pensamento .rot { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--ink); }
+#feed .texto .rot { background: var(--accent-soft); color: var(--accent); }
 #feed .aviso .txt, #feed .erro .txt { color: var(--low); }
 #feed.sem-pensamento .pensamento { display: none; }
 #feed li.rodada { display: block; background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; margin: 4px 0; }

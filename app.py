@@ -81,7 +81,14 @@ if not PERMITIR_COBRANCA:
     for _v in VARIAVEIS_COBRADAS:
         os.environ.pop(_v, None)
 
-PLANOS_ASSINATURA = {"pro", "max", "team", "enterprise"}
+PLANOS_ASSINATURA = {"pro", "max", "ultra", "team", "enterprise"}
+PLANOS_GRATUITOS = {"free", "gratuito"}
+
+
+def eh_gratuito(status: dict) -> bool:
+    """Conta claude.ai no plano gratuito: não inclui o Claude Code."""
+    plano = (status.get("subscriptionType") or status.get("planTier") or "").lower()
+    return plano in PLANOS_GRATUITOS
 
 
 def eh_assinatura(status: dict) -> bool:
@@ -89,6 +96,8 @@ def eh_assinatura(status: dict) -> bool:
     provedor = (status.get("apiProvider") or "firstParty").lower()
     metodo = (status.get("authMethod") or "").lower()
     plano = (status.get("subscriptionType") or status.get("planTier") or "").lower()
+    if plano in PLANOS_GRATUITOS:
+        return False
     return provedor == "firstparty" and (metodo == "claude.ai" or plano in PLANOS_ASSINATURA)
 
 
@@ -356,6 +365,13 @@ def opcoes_base(cwd: Path, **kw) -> ClaudeAgentOptions:
     )
 
 
+def resumir_paragrafos(txt: str, n: int = 1500) -> str:
+    """Como resumir(), mas preserva as quebras de parágrafo (para o raciocínio ficar legível)."""
+    txt = re.sub(r"[ \t]+", " ", txt)
+    txt = re.sub(r"\n\s*\n+", "\n\n", txt).strip()
+    return txt if len(txt) <= n else txt[: n - 1].rstrip() + "…"
+
+
 def resumir(txt: str, n: int = 320) -> str:
     txt = re.sub(r"\s+", " ", txt).strip()
     return txt if len(txt) <= n else txt[: n - 1].rstrip() + "…"
@@ -374,9 +390,9 @@ def relatar(m: AssistantMessage, emit) -> None:
             elif b.name == "StructuredOutput":
                 emit(("log", {"tipo": "info", "msg": "Montando o perfil e os 5 cargos-alvo"}))
         elif isinstance(b, TextBlock) and b.text.strip():
-            emit(("log", {"tipo": "texto", "msg": resumir(b.text)}))
+            emit(("log", {"tipo": "texto", "msg": resumir_paragrafos(b.text, 800)}))
         elif isinstance(b, ThinkingBlock) and b.thinking.strip():
-            emit(("log", {"tipo": "pensamento", "msg": resumir(b.thinking, 400)}))
+            emit(("log", {"tipo": "pensamento", "msg": resumir_paragrafos(b.thinking)}))
 
 
 _assinatura_ok = {"ate": 0.0}
@@ -394,6 +410,8 @@ async def garantir_assinatura() -> None:
         raise RuntimeError("SEM_CONFIRMACAO_ASSINATURA")
     if not st.get("loggedIn"):
         raise RuntimeError("SEM_LOGIN")
+    if eh_gratuito(st):
+        raise RuntimeError("PLANO_GRATUITO")
     if not eh_assinatura(st):
         raise RuntimeError("CONTA_COBRADA_POR_USO")
     _assinatura_ok["ate"] = time.monotonic() + 120     # evita checar a cada clique
@@ -401,6 +419,8 @@ async def garantir_assinatura() -> None:
 
 def msg_rodada(falha: str) -> str:
     f = falha.lower()
+    if any(t in f for t in ("requires a claude pro", "requires a paid", "upgrade your plan", "not available on the free")):
+        return msg_erro(RuntimeError("PLANO_GRATUITO"))
     if "limit" in f or "usage" in f or "quota" in f or "429" in f or "rate" in f:
         return ("O limite de uso do seu plano Claude foi atingido. A busca parou aqui para não gerar gasto "
                 "adicional; as vagas já encontradas foram mantidas. Tente de novo quando o limite renovar.")
@@ -412,9 +432,13 @@ def msg_rodada(falha: str) -> str:
 
 def msg_erro(e: Exception) -> str:
     txt = str(e)
+    if "PLANO_GRATUITO" in txt or any(t in txt.lower() for t in (
+            "requires a claude pro", "requires a paid", "upgrade your plan", "not available on the free")):
+        return ("O plano gratuito do Claude não inclui o Claude Code, por isso o Caça-Vagas não pode rodar. É "
+                "preciso um plano Pro, Max, Ultra, Team ou Enterprise. Veja \"verificar ambiente\" no painel Processo.")
     if "CONTA_COBRADA_POR_USO" in txt:
         return ("Bloqueado para não gerar gasto adicional: o Claude Code está logado numa conta cobrada por uso "
-                "(API/Console). Entre com a conta do seu plano Claude (Pro, Max, Team ou Enterprise).")
+                "(API/Console). Entre com a conta do seu plano Claude (Pro, Max, Ultra, Team ou Enterprise).")
     if "SEM_CONFIRMACAO_ASSINATURA" in txt:
         return ("Não consegui confirmar que o Claude Code usa a sua assinatura, então nada foi executado (para "
                 "não gerar gasto adicional). Atualize o Claude Code e tente de novo.")
@@ -672,7 +696,7 @@ async def verificar():
     """Tela de verificação: o Claude Code está instalado, funciona e está logado?"""
     caminho, origem = localizar_claude()
     r = {"pronto": False, "instalado": False, "caminho": caminho or "", "origem": origem, "versao": "",
-         "login": None, "assinatura": None, "conta": {}, "erro": "", "instalador": INSTALADOR_OFICIAL,
+         "login": None, "assinatura": None, "gratuito": False, "conta": {}, "erro": "", "instalador": INSTALADOR_OFICIAL,
          "caminho_salvo": ler_config().get("claude_cli", "")}
     if not caminho:
         return r
@@ -697,13 +721,18 @@ async def verificar():
     r["conta"] = {"email": st.get("email") or "", "plano": st.get("subscriptionType") or st.get("planTier") or "",
                   "metodo": st.get("authMethod") or ""}
     r["assinatura"] = eh_assinatura(st)
+    r["gratuito"] = eh_gratuito(st)
     r["pronto"] = r["login"] and (r["assinatura"] or PERMITIR_COBRANCA)
     if r["pronto"]:
         _assinatura_ok["ate"] = time.monotonic() + 120
-    if r["login"] and not r["assinatura"] and not PERMITIR_COBRANCA:
+    if r["login"] and r["gratuito"]:
+        r["pronto"] = False
+        r["erro"] = ("Sua conta está no plano gratuito do Claude, que não inclui o Claude Code. O Caça-Vagas precisa "
+                     "de um plano pago: Pro, Max, Ultra, Team ou Enterprise.")
+    elif r["login"] and not r["assinatura"] and not PERMITIR_COBRANCA:
         r["erro"] = ("Esta conta é cobrada por uso (chave de API, Claude Console ou outro provedor). Para não "
                      "gerar nenhum gasto além da assinatura, o Caça-Vagas só funciona com login de um plano "
-                     "Claude Pro, Max, Team ou Enterprise.")
+                     "Claude Pro, Max, Ultra, Team ou Enterprise.")
     return r
 
 

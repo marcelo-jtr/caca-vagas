@@ -66,23 +66,43 @@ no VS Code e faça login por lá. O Caça-Vagas encontra a extensão sozinho e u
 > Não se preocupe se errar algo aqui: ao abrir, o Caça-Vagas confere tudo e mostra o que falta,
 > com botões para instalar e para entrar na conta.
 
-### 2. Baixe o instalador do Caça-Vagas
+### 2. Baixe o Caça-Vagas
 
-Na página de **[Releases](https://github.com/marcelo-jtr/caca-vagas/releases/latest)**, baixe o
-arquivo `CacaVagas-Instalador-<versão>.exe`.
+Na página de **[Releases](https://github.com/marcelo-jtr/caca-vagas/releases/latest)**, escolha **uma**
+das versões. As duas são o mesmo programa:
 
-### 3. Rode o instalador
+| | **Portátil (ZIP), recomendada** | **Instalador** |
+|---|---|---|
+| Arquivo | `CacaVagas-Portatil-<versão>.zip` | `CacaVagas-Instalador-<versão>.exe` |
+| Como funciona | Descompacte e abra. Não instala nada | Instala como um programa comum |
+| Atalho | Você cria, se quiser | Menu Iniciar (e Área de Trabalho, se marcar) |
+| Remover | Apagar a pasta | Configurações → Aplicativos → Desinstalar |
+| Bom para | Testar, usar sem instalar, levar num pendrive | Quem prefere encontrar o app no Menu Iniciar |
+
+### 3. Abra (portátil) ou instale (instalador)
+
+**Versão portátil (ZIP):**
+
+1. Clique com o botão direito no ZIP → **Extrair Tudo...** e escolha uma pasta sua (por exemplo,
+   Documentos). **Não abra o programa de dentro do ZIP sem extrair**: ele precisa da pasta
+   `_internal` ao lado do `.exe`.
+2. Abra a pasta `Caca-Vagas` e dê dois cliques em **`CacaVagas.exe`**.
+3. Para ter um atalho: botão direito em `CacaVagas.exe` → **Enviar para → Área de trabalho (criar
+   atalho)**.
+
+**Instalador:**
 
 - Ele **não pede senha de administrador**: instala só para o seu usuário, em
   `%LOCALAPPDATA%\Programs\Caca-Vagas`.
-- Pode aparecer o aviso azul **"O Windows protegeu o computador"**. Ele aparece porque o instalador
-  não tem assinatura digital paga, não porque haja algo errado. Clique em **Mais informações → Executar
-  assim mesmo**.
 - Se quiser, marque **"Criar atalho na Área de Trabalho"**.
+
+Nas duas versões pode aparecer o aviso azul **"O Windows protegeu o computador"**. Ele aparece porque o
+programa não tem assinatura digital paga, não porque haja algo errado. Clique em **Mais informações →
+Executar assim mesmo**. O aviso só aparece na primeira vez.
 
 ### 4. Abra o Caça-Vagas
 
-Abra pelo **Menu Iniciar** (ou pelo atalho). Na primeira tela, a **verificação do ambiente** confere:
+Abra pelo `CacaVagas.exe`, pelo atalho ou pelo **Menu Iniciar**. Na primeira tela, a **verificação do ambiente** confere:
 
 1. ✔ **Claude Code instalado**: mostra a versão e onde foi encontrado.
 2. ✔ **Conta Claude conectada**: mostra a conta e o plano.
@@ -122,8 +142,12 @@ Tudo fica salvo: ao reabrir o app, seu perfil, suas vagas e os status continuam 
   - `caca-vagas.log`: registro técnico para diagnóstico.
 - O servidor interno do app só aceita conexões do próprio computador (`127.0.0.1`) e da própria
   janela do app.
-- **Desinstalar:** Configurações → Aplicativos → **Caça-Vagas** → Desinstalar. O desinstalador
-  pergunta se deve apagar também seus dados.
+- Os dados ficam no mesmo lugar nas duas versões: dá para trocar da portátil para a instalada (ou o
+  contrário) sem perder nada.
+- **Remover a versão portátil:** apague a pasta `Caca-Vagas`. Para apagar também seus dados, apague
+  `%LOCALAPPDATA%\CacaVagas`.
+- **Desinstalar a versão instalada:** Configurações → Aplicativos → **Caça-Vagas** → Desinstalar. O
+  desinstalador pergunta se deve apagar também seus dados.
 
 ---
 
@@ -134,6 +158,7 @@ Tudo fica salvo: ao reabrir o app, seu perfil, suas vagas e os status continuam 
 | **"Claude Code não encontrado"** | Instale pelo [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta) ou informe o caminho do `claude.exe` na tela de verificação. O app procura em: variável `CACA_VAGAS_CLAUDE_CLI`, caminho salvo, `claude` no PATH, `%USERPROFILE%\.local\bin`, npm e extensão Claude Code do VS Code, VS Code Insiders, Cursor ou Windsurf. |
 | **"Sem login" / "não há conta conectada"** | Clique em **Entrar na conta** na tela de verificação, ou rode `claude auth login` num terminal. |
 | **Erro de limite de uso** | O limite do seu plano Claude acabou por enquanto. Espere ele renovar ou reduza a meta de vagas. |
+| **Versão portátil: erro ao abrir, "Failed to load Python DLL" ou similar** | Você abriu o programa de dentro do ZIP. Extraia o ZIP inteiro antes (botão direito → Extrair Tudo...). |
 | **O app não abre (nenhuma janela)** | Instale o [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Veja também o log em `%LOCALAPPDATA%\CacaVagas\caca-vagas.log`. |
 | **Aviso "O Windows protegeu o computador"** | É esperado (instalador sem assinatura digital paga): **Mais informações → Executar assim mesmo**. |
 | **Poucas vagas encontradas** | Amplie a localização, aceite outras modalidades, edite os cargos para títulos mais comuns ou use **Continuar buscando**. |
@@ -149,7 +174,7 @@ Tudo fica salvo: ao reabrir o app, seu perfil, suas vagas e os status continuam 
 - Python 3.11 ou mais novo (desenvolvido e testado com 3.14)
 - Claude Code instalado e logado (em desenvolvimento, se nenhum for encontrado, é usado o que vem
   com o pacote `claude-agent-sdk`)
-- Para gerar o instalador: [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+- Para gerar o instalador (o ZIP não precisa): [Inno Setup 6](https://jrsoftware.org/isinfo.php)
   (`winget install JRSoftware.InnoSetup`)
 
 ### Rodar a partir do código
@@ -171,10 +196,11 @@ http://127.0.0.1:8000.
 .venv\Scripts\python build.py
 ```
 
-Gera `dist\CacaVagas\CacaVagas.exe` (aplicativo em pasta, portátil) e
-`dist\CacaVagas-Instalador-<versão>.exe`. O Claude Code embutido no SDK (~320 MB) é removido do
+Gera `dist\CacaVagas\CacaVagas.exe` (aplicativo em pasta), `dist\CacaVagas-Portatil-<versão>.zip`
+(essa pasta compactada com um `LEIA-ME.txt`) e `dist\CacaVagas-Instalador-<versão>.exe`. Sem o Inno
+Setup, gera só os dois primeiros. O Claude Code embutido no SDK (~320 MB) é removido do
 pacote de propósito. Para lançar uma versão nova, altere `VERSAO` em `desktop.py` e em
-`CacaVagas.spec`, gere de novo e publique o instalador numa Release.
+`CacaVagas.spec`, gere de novo e publique o ZIP e o instalador numa Release.
 
 ### Estrutura
 
@@ -185,7 +211,7 @@ pacote de propósito. Para lançar uma versão nova, altere `VERSAO` em `desktop
 | `static/` | Interface (HTML/CSS/JS puro): passos, painel Processo, tabela, tela de verificação. |
 | `CacaVagas.spec` | Configuração do PyInstaller. |
 | `instalador.iss` | Script do Inno Setup. |
-| `build.py` | Gera o aplicativo e o instalador. |
+| `build.py` | Gera o aplicativo, o ZIP portátil e o instalador. |
 | `build_tools/gerar_icone.py` | Desenha `assets/icone.ico`. |
 
 ### Como funciona

@@ -9,6 +9,7 @@
           --accent: #6d95ff; --accent-soft: #1e2a45; --ok: #4cc283; --mid: #e0a84a; --low: #ef6b5b; }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* "hidden" sempre vence o display das classes */
 body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
        background: var(--bg); color: var(--ink); }
 header { padding: 28px 24px 8px; max-width: 1600px; margin: 0 auto; }
@@ -230,3 +231,19 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); fon
 #feed li.rodada q { display: block; font-style: italic; margin-top: 2px; }
 #feed li.rodada details { margin: 4px 0 0; }
 #feed li.rodada pre { white-space: pre-wrap; font-size: 11px; max-height: 200px; overflow: auto; margin: 4px 0 0; }
+
+/* ---------- modo pelo chat do claude.ai */
+.acoes-cv { margin: 0; align-items: center; }
+.oferta-chat { display: flex; justify-content: space-between; align-items: center; gap: 16px;
+               border-color: var(--accent); background: var(--accent-soft); }
+.oferta-chat p { margin: 4px 0 0; }
+.passos-chat { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 16px; }
+.passos-chat li::marker { font-weight: 700; color: var(--accent); }
+.passos-chat .botoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.passos-chat pre { white-space: pre-wrap; font-size: 12px; max-height: 260px; overflow: auto; background: var(--bg);
+                   border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.passos-chat textarea { font: 12.5px/1.4 ui-monospace, Consolas, monospace; }
+.meta-chat { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.meta-chat input { width: 70px; }
+#chatResultado.ok { color: var(--ok); }
+#chatResultado.erro { color: var(--low); }

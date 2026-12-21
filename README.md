@@ -24,9 +24,19 @@ vagas registradas, as repetidas descartadas, o tempo e o custo. A tabela tem fil
 |---|---|
 | **Windows 10 ou 11, 64 bits** | Não há versão para macOS ou Linux do aplicativo (veja [Para desenvolvedores](#para-desenvolvedores)). |
 | **Microsoft Edge WebView2 Runtime** | Desenha a janela do app. Já vem no Windows 11 e na maioria dos Windows 10 atualizados. Se o app não abrir, [baixe aqui](https://developer.microsoft.com/microsoft-edge/webview2/) (opção *Evergreen Bootstrapper*). |
-| **Claude Code instalado** | O app **não traz o Claude Code junto**: ele usa o que está instalado no seu computador. Veja o [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta). |
-| **Assinatura Claude paga** | Plano **Pro, Max, Ultra, Team ou Enterprise**, com login no Claude Code. **O plano gratuito do Claude não funciona**: ele não inclui o Claude Code, e o app avisa isso na tela de verificação. Contas cobradas por uso (chave de API, Claude Console, Bedrock, Vertex) são **bloqueadas** de propósito: veja [Sem gasto adicional](#sem-gasto-adicional). |
+| **Uma conta Claude (gratuita ou paga)** | Qualquer plano do claude.ai serve, inclusive o **gratuito**. Veja abaixo como cada um funciona. Contas cobradas por uso (chave de API, Claude Console, Bedrock, Vertex) são **bloqueadas** de propósito: veja [Sem gasto adicional](#sem-gasto-adicional). |
+| **Claude Code instalado** *(recomendado)* | Para o modo **automático**. O app **não traz o Claude Code junto**: usa o que está instalado no seu computador. Veja o [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta). Sem ele, use o [modo pelo chat](#modo-pelo-chat-do-claudeai-sem-claude-code). |
 | **Internet** | A pesquisa de vagas é feita na web, em tempo real. |
+
+### Qual modo eu vou usar?
+
+| Seu caso | Como o app funciona |
+|---|---|
+| **Plano pago (Pro, Max, Ultra, Team, Enterprise) + Claude Code** | **Automático**: você envia o currículo e acompanha a pesquisa ao vivo no painel Processo. |
+| **Plano gratuito + Claude Code** | O app **tenta o modo automático**. O plano gratuito normalmente não inclui o Claude Code; se ele recusar, o app oferece na hora o modo pelo chat. |
+| **Sem Claude Code** (ou qualquer plano, se preferir) | **[Modo pelo chat do claude.ai](#modo-pelo-chat-do-claudeai-sem-claude-code)**: o app prepara o pedido, você cola no chat do claude.ai e traz a resposta de volta. A tabela é a mesma. |
+
+Em **todos** os casos o custo é zero além do que você já paga (ou nada, no plano gratuito).
 
 > **Uso do plano:** cada análise e cada busca consomem o limite do seu plano Claude, sem custo extra.
 > O app mostra quanto aquilo custaria pela API, só como referência de consumo. Como referência de
@@ -35,11 +45,13 @@ vagas registradas, as repetidas descartadas, o tempo e o custo. A tabela tem fil
 
 ### Sem gasto adicional
 
-O Caça-Vagas foi feito para **nunca gerar cobrança além da sua assinatura Claude**:
+O Caça-Vagas foi feito para **nunca gerar cobrança além do seu plano Claude, qualquer que seja ele**
+(inclusive o gratuito):
 
-- **Só funciona com login de assinatura** (Pro, Max, Ultra, Team ou Enterprise). Antes de cada análise e de
-  cada busca, o app confere o tipo de conta (`claude auth status`). Se for uma conta cobrada por uso
-  (chave de API, Claude Console, Bedrock, Vertex), ele não executa nada e explica como trocar de conta.
+- **Só usa login de conta Claude** (claude.ai, gratuita ou paga). Antes de cada análise e de cada busca,
+  o app confere o tipo de conta (`claude auth status`). Se for uma conta cobrada por uso (chave de API,
+  Claude Console, Bedrock, Vertex), ele não executa nada e explica como trocar de conta.
+- **O modo pelo chat** usa o seu chat normal do claude.ai: não tem custo nenhum além do seu plano.
 - **Ignora chaves de API do sistema.** Variáveis como `ANTHROPIC_API_KEY` são removidas antes de
   iniciar o Claude Code, para ele não usá-las no lugar do seu plano.
 - **Para ao bater o limite do plano.** Se o limite acabar no meio de uma busca, o app para na hora,
@@ -147,6 +159,25 @@ e **Entrar na conta** e um campo para informar o caminho do `claude.exe`. Ela co
    abrir o anúncio no seu navegador. Use **Exportar CSV** para levar ao Excel.
 5. **Continuar buscando** procura mais vagas depois, sem repetir as que você já tem.
 
+### Modo pelo chat do claude.ai (sem Claude Code)
+
+Para quem tem o plano gratuito, não tem o Claude Code ou prefere não instalá-lo. Funciona em qualquer
+plano e não gera custo. Abra pelo link **"ou usar pelo chat do claude.ai"** no passo 1, pela tela de
+verificação, ou pelo aviso que aparece se o Claude Code falhar.
+
+1. No passo 1, escolha o currículo ou cole o texto (TXT e texto colado vão dentro do pedido; PDF você
+   anexa no chat).
+2. Clique em **Copiar pedido inicial**, abra o claude.ai, cole numa conversa nova (anexe o PDF, se for
+   o caso) e envie. O pedido é o mesmo do modo automático e pede a resposta num bloco JSON.
+3. Copie a resposta inteira do Claude, cole no campo **Cole aqui a resposta** e clique em
+   **Importar vagas**. O perfil, os 5 cargos e as vagas entram no app; vagas sem link válido e
+   repetidas são descartadas.
+4. Para mais vagas, clique em **Copiar "continue procurando"** e cole **na mesma conversa** do
+   claude.ai. Ele já leva a lista das vagas que você tem, para não repetir. Repita até a meta.
+
+Se a resposta vier cortada (respostas longas no plano gratuito podem ser interrompidas), peça no chat
+"Envie de novo só o bloco JSON, completo" e importe de novo.
+
 Tudo fica salvo: ao reabrir o app, seu perfil, suas vagas e os status continuam lá.
 
 ---
@@ -178,7 +209,8 @@ Tudo fica salvo: ao reabrir o app, seu perfil, suas vagas e os status continuam 
 |---|---|
 | **"Claude Code não encontrado"** | Instale pelo [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta) ou informe o caminho do `claude.exe` na tela de verificação. O app procura em: variável `CACA_VAGAS_CLAUDE_CLI`, caminho salvo, `claude` no PATH, `%USERPROFILE%\.local\bin`, npm e extensão Claude Code do VS Code, VS Code Insiders, Cursor ou Windsurf. |
 | **"Sem login" / "não há conta conectada"** | Clique em **Entrar na conta** na tela de verificação, ou rode `claude auth login` num terminal. |
-| **"Sua conta está no plano gratuito do Claude"** | O plano gratuito não inclui o Claude Code. Assine um plano pago (o Pro é o mais barato) em [claude.com/pricing](https://claude.com/pricing). Depois rode `claude auth logout` e `claude auth login` para o Claude Code reconhecer o plano novo. |
+| **"O Claude Code não está disponível no plano desta conta"** | Comum no plano gratuito. Use o **modo pelo chat** (o app oferece na hora), sem custo. Se assinar um plano pago depois, rode `claude auth logout` e `claude auth login` para o Claude Code reconhecer o plano novo. |
+| **Modo pelo chat: "A resposta parece cortada"** | Peça no chat do claude.ai: "Envie de novo só o bloco JSON, completo", e importe de novo. |
 | **"Esta conta é cobrada por uso"** | O Claude Code está logado numa chave de API ou na Claude Console. Rode `claude auth logout` e depois `claude auth login`, escolhendo a conta Claude com assinatura. |
 | **"O limite de uso do seu plano Claude foi atingido"** | A busca parou para não gerar gasto. As vagas encontradas ficam salvas. Espere o limite renovar e use **Continuar buscando**, ou reduza a meta. |
 | **Versão portátil: erro ao abrir, "Failed to load Python DLL" ou similar** | Você abriu o programa de dentro do ZIP. Extraia o ZIP inteiro antes (botão direito → Extrair Tudo...). |

@@ -48,14 +48,17 @@ COMO USAR
 
 REQUISITOS
 - Windows 10 ou 11, 64 bits, com WebView2 (já vem com o Edge).
-- Claude Code instalado e com login de uma assinatura Claude paga (Pro,
-  Max, Ultra, Team ou Enterprise). O plano gratuito não inclui o Claude
-  Code e não funciona. Ao abrir, o app confere isso e mostra o que falta.
+- Uma conta Claude, gratuita ou paga.
+- Modo automático: Claude Code instalado e logado (vem nos planos pagos;
+  no gratuito o app tenta e, se não der, oferece o modo pelo chat).
+- Modo pelo chat do claude.ai: não precisa do Claude Code e funciona em
+  qualquer plano, inclusive o gratuito. Ao abrir, o app confere tudo.
 
 SEM GASTO ADICIONAL
-O app só usa a sua assinatura: contas cobradas por uso (chave de API,
-Claude Console) são bloqueadas, e a busca para se o limite do plano
-acabar. Para garantir, deixe o "uso extra" pago desativado em claude.ai.
+Nenhum custo além do seu plano, qualquer que seja (inclusive o gratuito):
+contas cobradas por uso (chave de API, Claude Console) são bloqueadas e a
+busca para se o limite do plano acabar. Para garantir, deixe o "uso extra"
+pago desativado em claude.ai.
 
 ONDE FICAM SEUS DADOS
 Vagas, currículos enviados e configurações ficam em

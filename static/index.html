@@ -38,7 +38,10 @@
         </select>
       </label>
     </div>
-    <button id="btnAnalisar" class="primary">Analisar currículo</button>
+    <div class="row acoes-cv">
+      <button id="btnAnalisar" class="primary">Analisar currículo</button>
+      <button id="btnUsarChat" class="link">ou usar pelo chat do claude.ai (sem Claude Code, funciona no plano gratuito)</button>
+    </div>
   </section>
 
   <!-- Passo 2 -->
@@ -51,6 +54,51 @@
       <label>Meta de vagas <input id="meta" type="number" min="5" max="100" value="30"></label>
       <button id="btnBuscar" class="primary">Buscar vagas</button>
     </div>
+  </section>
+
+  <!-- Oferta do modo pelo chat (quando o Claude Code não pode ser usado) -->
+  <section id="ofertaChat" class="card oferta-chat" hidden>
+    <div>
+      <b>O Claude Code não pôde ser usado nesta conta ou neste computador.</b>
+      <p class="hint" id="ofertaTexto">Use o modo pelo chat do claude.ai: funciona em qualquer plano, inclusive o
+        gratuito, sem nenhum custo.</p>
+    </div>
+    <button id="btnOfertaChat" class="primary">Usar pelo chat</button>
+  </section>
+
+  <!-- Modo pelo chat do claude.ai: sem Claude Code, funciona no plano gratuito -->
+  <section id="modoChat" class="card" hidden>
+    <div class="head3">
+      <h2><span class="num">💬</span> Modo pelo chat do claude.ai</h2>
+      <button id="btnSairChat" class="ghost">Voltar ao modo automático</button>
+    </div>
+    <p class="hint">Sem Claude Code: você leva o pedido ao chat do claude.ai e traz a resposta de volta. Funciona em
+      qualquer plano, inclusive o gratuito, e não gera nenhum custo. As vagas entram na mesma tabela.</p>
+    <ol class="passos-chat">
+      <li>
+        <b>Copie o pedido e cole numa conversa do claude.ai.</b>
+        <span id="chatAnexo" class="hint"></span>
+        <div class="botoes">
+          <button id="btnPedidoInicial" class="primary">Copiar pedido inicial</button>
+          <button id="btnPedidoContinuar" disabled>Copiar “continue procurando”</button>
+          <a class="botao" href="https://claude.ai/new">Abrir o claude.ai</a>
+          <label class="hint meta-chat">Meta <input id="metaChat" type="number" min="5" max="100" value="30"></label>
+        </div>
+        <details><summary>ver o último pedido copiado</summary><pre id="pedidoChat">(nenhum ainda)</pre></details>
+      </li>
+      <li>
+        <b>Cole aqui a resposta do Claude</b> (o bloco de código inteiro, começando por <code>```json</code>).
+        <textarea id="respostaChat" rows="6" placeholder="Cole aqui a resposta do Claude…"></textarea>
+        <div class="botoes">
+          <button id="btnImportar" class="primary">Importar vagas</button>
+          <span id="chatResultado" class="hint"></span>
+        </div>
+      </li>
+      <li>
+        <b>Repita até a meta</b> com “continue procurando”, <u>na mesma conversa</u> do claude.ai.
+        <span id="chatProgresso" class="hint"></span>
+      </li>
+    </ol>
   </section>
 
   <!-- Passo 3 -->

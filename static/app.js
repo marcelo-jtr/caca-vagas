@@ -213,7 +213,7 @@ $("#btnAnalisar").addEventListener("click", async () => {
     }
     await lerSSE(r.body, (ev, d) => {
       if (ev === "log") feed(d.tipo, d.msg);
-      else if (ev === "erro") { falhou = true; feed("erro", d.msg); toast(d.msg, 8000); }
+      else if (ev === "erro") { falhou = true; feed("erro", d.msg); toast(d.msg, 8000); if (d.modo_chat) oferecerChat(d.msg); }
       else if (ev === "perfil") {
         recebeu = true;
         st.sid = d.sid; st.perfil = d.perfil;
@@ -250,9 +250,10 @@ function renderPerfil() {
     <p class="resumo"><b>${esc(p.nome)}</b> — ${esc(p.resumo)}</p>
     <p class="meta-perfil">${esc(p.senioridade)} · ${esc(p.anos_experiencia)} anos · ${esc(p.localizacao)}
       ${p.idiomas?.length ? "· " + p.idiomas.map(esc).join(", ") : ""}</p>
-    <div class="tags">${p.competencias_chave.map((c) => `<span class="tag">${esc(c)}</span>`).join("")}</div>`;
+    <div class="tags">${(p.competencias_chave || []).map((c) => `<span class="tag">${esc(c)}</span>`).join("")}</div>`;
+  $("#btnBuscar").closest(".row").hidden = !st.sid;   // perfil vindo do chat: busca é pelo chat
   const box = $("#cargos"); box.innerHTML = "";
-  p.cargos.forEach((c, i) => {
+  (p.cargos || []).forEach((c, i) => {
     const sel = st.cargos[i] || { titulo: c.titulo, ativo: true };
     const el = document.createElement("div");
     el.className = "cargo" + (sel.ativo ? "" : " off");
@@ -281,6 +282,7 @@ let rodadaAtual = 0;
 async function buscar() {
   const cargos = st.cargos.filter((c) => c.ativo && c.titulo.trim()).map((c) => c.titulo.trim());
   if (!cargos.length) return toast("Marque ao menos um cargo.");
+  if (!st.sid) return toast("Este perfil veio do chat do claude.ai. Para buscar automaticamente, clique em Analisar currículo; ou continue pelo chat.", 7000);
   const meta = Math.max(5, Math.min(100, +$("#meta").value || 30));
   $("#passo3").hidden = false;
   modoBusca(true);
@@ -390,7 +392,7 @@ function tratarEvento(ev, d, meta) {
       feed("vaga", null, `<b>${esc(d.empresa)}</b> — ${esc(d.cargo)} <span class="compat ${classe(d.compatibilidade)}">${d.compatibilidade}%</span>`);
       etapa("tabela", "ativo", `${st.vagas.length} vagas, ordenadas por compatibilidade`);
       break;
-    case "erro": toast(d.msg, 8000); feed("erro", d.msg); break;
+    case "erro": toast(d.msg, 8000); feed("erro", d.msg); if (d.modo_chat) oferecerChat(d.msg); break;
     case "fim":
       feed("info", `Concluído: ${d.total} vagas novas (meta ${d.meta}).`);
       $("#custo").textContent = custoTxt(d.usd);
@@ -554,26 +556,21 @@ function ajudaLogin(d) {
     </div>`;
 }
 
-function ajudaPlanoGratuito(d) {
-  const exe = /\s/.test(d.caminho) ? `"${d.caminho}"` : d.caminho;
-  const email = d.conta?.email ? ` (${esc(d.conta.email)})` : "";
+const OPCAO_CHAT = `
+    <div class="opcao">
+      <h3>Ou use sem Claude Code: pelo chat do claude.ai</h3>
+      <p>Funciona em qualquer plano, inclusive o gratuito, sem nenhum custo: o app prepara o pedido, você cola no
+         chat do claude.ai e traz a resposta de volta. Não é automático, mas a tabela é a mesma.</p>
+      <div class="botoes"><button data-acao="chat">Usar pelo chat</button></div>
+    </div>`;
+
+function ajudaGratuito() {
   return `
     <div class="opcao recomendada">
-      <h3>O plano gratuito não inclui o Claude Code</h3>
-      <p>Você está conectado${email}, mas no plano gratuito do Claude. O Claude Code, que o Caça-Vagas usa para
-         analisar o currículo e pesquisar vagas, só vem nos planos pagos: <b>Pro</b> (o mais barato), Max, Ultra,
-         Team ou Enterprise.</p>
-      <div class="botoes"><a class="botao" href="https://claude.com/pricing">Ver os planos</a></div>
-    </div>
-    <div class="opcao">
-      <h3>Já assinou ou mudou de plano?</h3>
-      <p>Saia e entre de novo para o Claude Code reconhecer o plano novo. Esta tela atualiza sozinha.</p>
-      ${cmdBox(`${exe} auth logout`)}
-      <div class="botoes"><button data-acao="login">Entrar na conta</button>
-        <span class="hint">ou rode:</span></div>
-      ${cmdBox(`${exe} auth login`)}
-    </div>
-    <p class="hint">Se a sua empresa tem plano Claude Team ou Enterprise com Claude Code, você pode entrar com a conta da empresa.</p>`;
+      <h3>Plano gratuito: sem nenhum custo</h3>
+      <p>Normalmente o Claude Code não está incluído no plano gratuito. Clique em <b>Começar</b> e o app tenta usá-lo
+         mesmo assim; se não funcionar, ele oferece na hora o modo pelo chat do claude.ai.</p>
+    </div>${OPCAO_CHAT}`;
 }
 
 function ajudaTrocarConta(d) {
@@ -597,13 +594,15 @@ function renderVerificacao(d) {
 
   if (!d.instalado) {
     const det = d.erro ? esc(d.erro) : "Não encontrei o Claude Code neste computador.";
-    check("#chkInstalado", "erro", det, ajudaInstalar(d));
+    check("#chkInstalado", "erro", det, ajudaInstalar(d) + OPCAO_CHAT);
     check("#chkLogin", "pendente", "Aguardando a instalação.", "");
     check("#chkPronto", "pendente", "");
   } else {
     check("#chkInstalado", "ok", `${esc(d.versao)} · ${esc(d.origem)}<br><span title="${esc(d.caminho)}">${esc(d.caminho)}</span>`, "");
     if (d.login === true && d.gratuito) {
-      check("#chkLogin", "erro", esc(d.erro), ajudaPlanoGratuito(d));
+      const c = d.conta;
+      check("#chkLogin", "aviso", [c.email && esc(c.email), "plano gratuito"].filter(Boolean).join(" · ") +
+            `<br>${esc(d.aviso)}`, ajudaGratuito());
     } else if (d.login === true && d.assinatura === false && !d.pronto) {
       check("#chkLogin", "erro", esc(d.erro), ajudaTrocarConta(d));
     } else if (d.login === true) {
@@ -611,12 +610,13 @@ function renderVerificacao(d) {
       check("#chkLogin", "ok", [c.email && esc(c.email), c.plano && `plano ${esc(c.plano)}`,
                                 c.metodo && esc(c.metodo)].filter(Boolean).join(" · ") || "Conectado", "");
     } else if (d.login === false) {
-      check("#chkLogin", "erro", "O Claude Code está instalado, mas não há conta conectada.", ajudaLogin(d));
+      check("#chkLogin", "erro", "O Claude Code está instalado, mas não há conta conectada.", ajudaLogin(d) + OPCAO_CHAT);
     } else {
       check("#chkLogin", "aviso", esc(d.erro || "Não consegui confirmar o login."), ajudaLogin(d));
     }
     check("#chkPronto", d.pronto ? "ok" : "pendente",
-          d.pronto ? "Tudo certo. O app usa este Claude Code e a sua assinatura: nenhum gasto além do plano." : "");
+          d.pronto ? (d.gratuito ? "Pode começar: o app tenta o Claude Code e, se não der, oferece o chat. Custo zero."
+                       : "Tudo certo. O app usa este Claude Code e a sua assinatura: nenhum gasto além do plano.") : "");
   }
   $("#btnEntrar").disabled = !d.pronto;
 
@@ -644,7 +644,7 @@ async function verificar(manual = false) {
     clearTimeout(verif.timer);
     if (d.pronto) {
       $("#verifAuto").textContent = "";
-      if (!verif.entrou) { $("#verifAuto").textContent = "Abrindo…"; verif.timer = setTimeout(fecharVerificacao, 1200); }
+      if (!verif.entrou && !d.gratuito) { $("#verifAuto").textContent = "Abrindo…"; verif.timer = setTimeout(fecharVerificacao, 1200); }
     } else if (!$("#verificacao").hidden) {
       $("#verifAuto").textContent = "Verificando de novo a cada 5 s…";
       verif.timer = setTimeout(() => verificar(), 5000);
@@ -679,6 +679,7 @@ $("#verificacao").addEventListener("click", async (e) => {
     return;
   }
   const acao = b.dataset.acao; if (!acao) return;
+  if (acao === "chat") { fecharVerificacao(); abrirChat(); return; }
   b.disabled = true;
   try {
     let r;
@@ -697,6 +698,204 @@ $("#verificacao").addEventListener("click", async (e) => {
   } catch (err) { toast(err.message, 7000); }
   finally { setTimeout(() => (b.disabled = false), 3000); }
 });
+
+// =====================================================================
+// Modo pelo chat do claude.ai: sem Claude Code (funciona no plano gratuito, sem custo)
+// =====================================================================
+const FORMATO_VAGA = `{"empresa": "...", "cargo": "título exato do anúncio", "cargo_alvo": "qual dos 5 cargos ela atende",
+ "localizacao": "cidade/estado/país", "modalidade": "remoto | hibrido | presencial | nao_informado",
+ "link": "URL direta do anúncio", "data_publicacao": "AAAA-MM-DD ou vazio", "compatibilidade": 0-100,
+ "motivos": ["3 motivos concretos, citando o currículo"], "gaps": ["gaps que podem me eliminar"],
+ "fonte": "site onde achou"}`;
+
+function preferencias() {
+  const pref = [];
+  if ($("#local").value.trim()) pref.push(`Localização desejada: ${$("#local").value.trim()}.`);
+  if ($("#modalidade").value !== "qualquer") pref.push(`Modalidade preferida: ${$("#modalidade").value}.`);
+  return pref.length ? "\n" + pref.join(" ") + "\n" : "";
+}
+
+async function textoCurriculo() {
+  if ($("#texto").value.trim()) return $("#texto").value.trim();
+  if (arquivoSel && /\.(txt|md)$/i.test(arquivoSel.name)) return (await arquivoSel.text()).trim();
+  return "";
+}
+
+async function pedidoInicial() {
+  const cv = await textoCurriculo();
+  return `Aja como um headhunter sênior especializado em recolocação. Analise meu currículo e identifique os 5 cargos com maior aderência ao meu perfil. Depois, pesquise na internet vagas abertas e publicadas recentemente para esses cargos.
+${preferencias()}
+Priorize oportunidades com alta compatibilidade com minha experiência e descarte vagas claramente abaixo ou acima da minha senioridade. Use apenas vagas reais que você encontrou na pesquisa: nunca invente empresa, link ou data, e o link deve levar direto ao anúncio.
+
+Para cada vaga, me entregue: empresa, cargo, localização/remoto, link direto da vaga, data da publicação (quando disponível), compatibilidade de 0 a 100%, 3 motivos pelos quais meu perfil combina e os principais gaps que podem me eliminar. Traga as 10 vagas de maior compatibilidade nesta resposta.
+
+IMPORTANTE: responda SOMENTE com um único bloco de código JSON, sem texto antes ou depois, neste formato:
+\`\`\`json
+{"perfil": {"nome": "...", "resumo": "2 frases", "senioridade": "...", "anos_experiencia": 0, "localizacao": "...",
+  "competencias_chave": ["..."], "idiomas": ["..."],
+  "cargos": [{"titulo": "...", "senioridade": "...", "aderencia": 0-100, "justificativa": "1 frase", "termos_busca": ["..."]}]},
+ "vagas": [${FORMATO_VAGA}]}
+\`\`\`
+${cv ? `\nMeu currículo:\n"""\n${cv}\n"""` : "\n(Meu currículo está anexado a esta mensagem.)"}`;
+}
+
+function pedidoContinuar() {
+  const meta = Math.max(5, Math.min(100, +$("#metaChat").value || 30));
+  const ja = st.vagas.slice(-120).map((v) => `- ${v.empresa} — ${v.cargo}`).join("\n");
+  return `Agora continue procurando até encontrar pelo menos ${meta} vagas aderentes, sem repetir oportunidades. Já tenho ${st.vagas.length}; não repita nenhuma destas:
+${ja || "(nenhuma ainda)"}
+
+Traga mais 10 vagas novas, use outras fontes, variações de título e cidades/remoto. Responda SOMENTE com um bloco de código JSON:
+\`\`\`json
+{"vagas": [${FORMATO_VAGA}]}
+\`\`\``;
+}
+
+async function copiarPedido(texto, rotulo) {
+  $("#pedidoChat").textContent = texto;
+  try { await navigator.clipboard.writeText(texto); toast(`${rotulo} copiado. Cole no chat do claude.ai.`); }
+  catch { $("#pedidoChat").closest("details").open = true; toast("Não consegui copiar: selecione o texto do pedido abaixo."); }
+  feed("info", `${rotulo} copiado para levar ao claude.ai.`);
+}
+
+// ---- leitura tolerante da resposta
+const semAcento = (t) => String(t ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const chaveEmp = (e, c) => `${semAcento(e).replace(/[^a-z0-9]+/g, " ").trim()}|${semAcento(c).replace(/[^a-z0-9]+/g, " ").trim()}`;
+const PARAMS_ID = ["gh_jid", "jobid", "job_id", "id", "vaga", "currentjobid", "jk", "jobkey"];
+function chaveUrl(u) {
+  try {
+    const x = new URL(String(u).trim());
+    const q = [...x.searchParams].filter(([k]) => PARAMS_ID.includes(k.toLowerCase())).sort().map((p) => p.join("=")).join("&");
+    return `${x.hostname.replace(/^www\./, "")}${x.pathname.replace(/\/$/, "")}?${q}`.toLowerCase();
+  } catch { return String(u).trim().toLowerCase(); }
+}
+
+function extrairJson(txt) {
+  const bloco = txt.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  let s = (bloco ? bloco[1] : txt).trim();
+  const ini = s.search(/[\[{]/), fim = Math.max(s.lastIndexOf("}"), s.lastIndexOf("]"));
+  if (ini < 0 || fim < ini) throw new Error("Não achei o bloco JSON na resposta. Copie a resposta inteira do Claude.");
+  s = s.slice(ini, fim + 1).replace(/[“”]/g, '"').replace(/,\s*([}\]])/g, "$1");
+  try { return JSON.parse(s); }
+  catch {
+    throw new Error("A resposta parece cortada ou incompleta. No claude.ai, peça: \"Envie de novo só o bloco JSON, completo\", e cole de novo.");
+  }
+}
+
+const lista = (x) => Array.isArray(x) ? x.map(String).filter(Boolean)
+  : String(x ?? "").split(/\n|;|•/).map((t) => t.replace(/^[-*\d.\s]+/, "").trim()).filter(Boolean);
+
+function normalizarVaga(r) {
+  const g = (...k) => { for (const c of k) if (r[c] != null && r[c] !== "") return r[c]; return ""; };
+  const link = String(g("link", "url", "link_direto")).trim();
+  const empresa = String(g("empresa", "company")).trim(), cargo = String(g("cargo", "titulo", "title")).trim();
+  if (!empresa || !cargo || !/^https?:\/\//i.test(link)) return null;
+  const m = semAcento(g("modalidade", "remoto"));
+  const modalidade = /remot|remote/.test(m) ? "remoto" : /hibrid|hybrid/.test(m) ? "hibrido"
+    : /presencial|on.?site/.test(m) ? "presencial" : "nao_informado";
+  const compat = Math.max(0, Math.min(100, Math.round(parseFloat(String(g("compatibilidade", "compat", "match")).replace(",", ".")) || 0)));
+  return {
+    id: Math.random().toString(16).slice(2, 14), empresa, cargo, cargo_alvo: String(g("cargo_alvo")),
+    localizacao: String(g("localizacao", "local", "location")), modalidade, link,
+    data_publicacao: String(g("data_publicacao", "data", "publicada")), compatibilidade: compat,
+    motivos: lista(g("motivos", "motivos_combina")).slice(0, 5), gaps: lista(g("gaps", "riscos")).slice(0, 6),
+    fonte: String(g("fonte") || dominio(link)), encontrada_em: new Date().toISOString(), via: "chat",
+  };
+}
+
+function aplicarPerfil(p) {
+  const cargos = (Array.isArray(p.cargos) ? p.cargos : []).map((c) => ({
+    titulo: String(c.titulo || c.cargo || ""), senioridade: String(c.senioridade || ""),
+    aderencia: Math.max(0, Math.min(100, +c.aderencia || 0)), justificativa: String(c.justificativa || ""),
+    termos_busca: lista(c.termos_busca) })).filter((c) => c.titulo).sort((a, b) => b.aderencia - a.aderencia);
+  st.perfil = { nome: String(p.nome || "Candidato"), resumo: String(p.resumo || ""), senioridade: String(p.senioridade || ""),
+    anos_experiencia: +p.anos_experiencia || 0, localizacao: String(p.localizacao || ""),
+    competencias_chave: lista(p.competencias_chave), idiomas: lista(p.idiomas), cargos };
+  st.cargos = cargos.map((c) => ({ titulo: c.titulo, ativo: true }));
+  st.sid = null;                       // perfil vindo do chat: sem sessão do modo automático
+  renderPerfil();
+  etapa("analise", "ok", `${st.perfil.senioridade || "Perfil"} · pelo chat do claude.ai`);
+  etapa("cargos", "ok", `${cargos.length} cargos: ${cargos.map((c) => c.titulo).join(", ")}`);
+}
+
+function importarResposta() {
+  const out = $("#chatResultado"); out.className = "hint";
+  const txt = $("#respostaChat").value.trim();
+  if (!txt) { out.textContent = "Cole a resposta do Claude primeiro."; return; }
+  let j;
+  try { j = extrairJson(txt); }
+  catch (e) { out.className = "hint erro"; out.textContent = e.message; return; }
+  if (!Array.isArray(j) && j.perfil) aplicarPerfil(j.perfil);
+  const brutas = Array.isArray(j) ? j : Array.isArray(j.vagas) ? j.vagas : [];
+  const urls = new Set(st.vagas.map((v) => chaveUrl(v.link))), chaves = new Set(st.vagas.map((v) => chaveEmp(v.empresa, v.cargo)));
+  let novas = 0, repetidas = 0, invalidas = 0;
+  $("#passo3").hidden = false;
+  for (const r of brutas) {
+    const v = r && typeof r === "object" ? normalizarVaga(r) : null;
+    if (!v) { invalidas++; continue; }
+    if (urls.has(chaveUrl(v.link)) || chaves.has(chaveEmp(v.empresa, v.cargo))) { repetidas++; continue; }
+    urls.add(chaveUrl(v.link)); chaves.add(chaveEmp(v.empresa, v.cargo));
+    st.vagas.push(v); novas++; proc.stats.vagas++;
+    feed("vaga", null, `<b>${esc(v.empresa)}</b> — ${esc(v.cargo)} <span class="compat ${classe(v.compatibilidade)}">${v.compatibilidade}%</span>`);
+  }
+  proc.stats.repetidas += repetidas;
+  feed("lote", null, `Resposta do chat: ${novas} nova(s)` + (repetidas ? `, ${repetidas} repetida(s) descartada(s)` : "")
+    + (invalidas ? `, ${invalidas} sem empresa/cargo/link válido` : ""));
+  st.chat = { rodadas: (st.chat?.rodadas || 0) + 1 };
+  salvar(); renderTabela(); renderStats(); atualizarProgressoChat();
+  out.className = "hint " + (novas ? "ok" : "erro");
+  out.textContent = novas ? `${novas} vaga(s) importada(s).` : "Nenhuma vaga nova nesta resposta.";
+  if (novas || repetidas) $("#respostaChat").value = "";
+}
+
+function atualizarProgressoChat() {
+  const meta = Math.max(5, Math.min(100, +$("#metaChat").value || 30)), n = st.vagas.length;
+  $("#btnPedidoContinuar").disabled = !n;
+  $("#chatProgresso").textContent = n ? `${n} de ${meta} vagas.` + (n >= meta ? " Meta atingida!" : "") : "";
+  setProgresso(n, meta);
+  if (n) {
+    etapa("pesquisa", "ok", "Pelo chat do claude.ai");
+    etapa("continuar", n >= meta ? "ok" : "ativo", `${n} de ${meta} vagas` + (st.chat?.rodadas ? ` · ${st.chat.rodadas} resposta(s)` : ""));
+    etapa("tabela", "ok", `${n} vagas, ordenadas por compatibilidade`);
+    estadoGeral(n >= meta ? "Concluído" : "Pelo chat", n >= meta ? "ok" : "ativo");
+  }
+}
+
+async function atualizarAnexo() {
+  $("#chatAnexo").textContent = (await textoCurriculo())
+    ? "O texto do currículo já vai dentro do pedido."
+    : arquivoSel ? `Anexe também o arquivo ${arquivoSel.name} na conversa.` : "Anexe também o seu currículo (PDF) na conversa, ou cole o texto dele no passo 1 acima.";
+}
+
+function abrirChat() {
+  st.modoChat = true; salvar();
+  $("#ofertaChat").hidden = true;
+  $("#modoChat").hidden = false;
+  atualizarAnexo(); atualizarProgressoChat();
+  estadoGeral("Pelo chat", "ativo");
+  $("#modoChat").scrollIntoView({ behavior: "smooth" });
+}
+function oferecerChat(msg) {
+  if (!$("#modoChat").hidden) return;
+  $("#ofertaTexto").textContent = `${msg} O modo pelo chat do claude.ai funciona em qualquer plano, inclusive o gratuito, sem nenhum custo.`;
+  $("#ofertaChat").hidden = false;
+  $("#ofertaChat").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+$("#btnUsarChat").addEventListener("click", abrirChat);
+$("#btnOfertaChat").addEventListener("click", abrirChat);
+$("#btnSairChat").addEventListener("click", () => { st.modoChat = false; salvar(); $("#modoChat").hidden = true; });
+$("#btnPedidoInicial").addEventListener("click", async () => {
+  if (!(await textoCurriculo()) && !arquivoSel && !confirm("Você ainda não escolheu o currículo. Copiar o pedido mesmo assim (e anexar o PDF direto no claude.ai)?")) return;
+  etapa("curriculo", "ok", arquivoSel ? arquivoSel.name : $("#texto").value.trim() ? "Texto colado" : "Anexado no claude.ai");
+  etapa("analise", "ativo", "Aguardando a resposta do chat");
+  copiarPedido(await pedidoInicial(), "Pedido inicial");
+});
+$("#btnPedidoContinuar").addEventListener("click", () => copiarPedido(pedidoContinuar(), "Pedido “continue procurando”"));
+$("#btnImportar").addEventListener("click", importarResposta);
+$("#metaChat").addEventListener("input", atualizarProgressoChat);
+$("#texto").addEventListener("input", () => { if (!$("#modoChat").hidden) atualizarAnexo(); });
+$("#arquivo").addEventListener("change", () => setTimeout(atualizarAnexo, 0));
 
 // ---------- inicialização (retoma o que ficou salvo)
 abrirVerificacao();
@@ -717,4 +916,5 @@ abrirVerificacao();
   }
   renderPerfil();
   renderTabela();
+  if (st.modoChat) abrirChat();
 })();

@@ -85,19 +85,22 @@ PLANOS_ASSINATURA = {"pro", "max", "ultra", "team", "enterprise"}
 PLANOS_GRATUITOS = {"free", "gratuito"}
 
 
+_conta = {"gratuito": False}   # último tipo de conta visto (para oferecer o modo pelo chat se falhar)
+
+
 def eh_gratuito(status: dict) -> bool:
-    """Conta claude.ai no plano gratuito: não inclui o Claude Code."""
+    """Conta claude.ai no plano gratuito: sem cobrança, mas o Claude Code pode não estar disponível nela."""
     plano = (status.get("subscriptionType") or status.get("planTier") or "").lower()
     return plano in PLANOS_GRATUITOS
 
 
 def eh_assinatura(status: dict) -> bool:
-    """True só quando o login é comprovadamente uma assinatura Claude (uso incluso no plano)."""
+    """True quando o login é de uma conta claude.ai (gratuita ou paga): nunca cobrada por uso."""
     provedor = (status.get("apiProvider") or "firstParty").lower()
     metodo = (status.get("authMethod") or "").lower()
     plano = (status.get("subscriptionType") or status.get("planTier") or "").lower()
     if plano in PLANOS_GRATUITOS:
-        return False
+        return provedor == "firstparty" and metodo == "claude.ai"
     return provedor == "firstparty" and (metodo == "claude.ai" or plano in PLANOS_ASSINATURA)
 
 
@@ -410,11 +413,19 @@ async def garantir_assinatura() -> None:
         raise RuntimeError("SEM_CONFIRMACAO_ASSINATURA")
     if not st.get("loggedIn"):
         raise RuntimeError("SEM_LOGIN")
-    if eh_gratuito(st):
-        raise RuntimeError("PLANO_GRATUITO")
+    _conta["gratuito"] = eh_gratuito(st)
     if not eh_assinatura(st):
         raise RuntimeError("CONTA_COBRADA_POR_USO")
     _assinatura_ok["ate"] = time.monotonic() + 120     # evita checar a cada clique
+
+
+def oferecer_chat(msg: str) -> bool:
+    """O erro indica que o Claude Code não pode ser usado aqui (plano, login, instalação)?"""
+    m = msg.lower()
+    if "limite de uso" in m:          # limite do plano: é só esperar renovar
+        return False
+    return _conta["gratuito"] or any(t in m for t in (
+        "modo pelo chat", "não encontrei o claude code", "não está logado", "plano", "não consegui analisar"))
 
 
 def msg_rodada(falha: str) -> str:
@@ -434,8 +445,8 @@ def msg_erro(e: Exception) -> str:
     txt = str(e)
     if "PLANO_GRATUITO" in txt or any(t in txt.lower() for t in (
             "requires a claude pro", "requires a paid", "upgrade your plan", "not available on the free")):
-        return ("O plano gratuito do Claude não inclui o Claude Code, por isso o Caça-Vagas não pode rodar. É "
-                "preciso um plano Pro, Max, Ultra, Team ou Enterprise. Veja \"verificar ambiente\" no painel Processo.")
+        return ("O Claude Code não está disponível no plano desta conta. Use o modo pelo chat do claude.ai: "
+                "funciona no plano gratuito, sem custo.")
     if "CONTA_COBRADA_POR_USO" in txt:
         return ("Bloqueado para não gerar gasto adicional: o Claude Code está logado numa conta cobrada por uso "
                 "(API/Console). Entre com a conta do seu plano Claude (Pro, Max, Ultra, Team ou Enterprise).")
@@ -484,6 +495,8 @@ def transmitir_sse(trabalho, request: Request) -> StreamingResponse:
                     continue
                 if ev is None:
                     return
+                if ev[0] == "erro":
+                    ev = ("erro", {**ev[1], "modo_chat": oferecer_chat(ev[1].get("msg", ""))})
                 yield sse(*ev)
         finally:
             tarefa.cancel()
@@ -696,7 +709,7 @@ async def verificar():
     """Tela de verificação: o Claude Code está instalado, funciona e está logado?"""
     caminho, origem = localizar_claude()
     r = {"pronto": False, "instalado": False, "caminho": caminho or "", "origem": origem, "versao": "",
-         "login": None, "assinatura": None, "gratuito": False, "conta": {}, "erro": "", "instalador": INSTALADOR_OFICIAL,
+         "login": None, "assinatura": None, "gratuito": False, "aviso": "", "conta": {}, "erro": "", "instalador": INSTALADOR_OFICIAL,
          "caminho_salvo": ler_config().get("claude_cli", "")}
     if not caminho:
         return r
@@ -722,13 +735,13 @@ async def verificar():
                   "metodo": st.get("authMethod") or ""}
     r["assinatura"] = eh_assinatura(st)
     r["gratuito"] = eh_gratuito(st)
+    _conta["gratuito"] = r["gratuito"]
     r["pronto"] = r["login"] and (r["assinatura"] or PERMITIR_COBRANCA)
     if r["pronto"]:
         _assinatura_ok["ate"] = time.monotonic() + 120
     if r["login"] and r["gratuito"]:
-        r["pronto"] = False
-        r["erro"] = ("Sua conta está no plano gratuito do Claude, que não inclui o Claude Code. O Caça-Vagas precisa "
-                     "de um plano pago: Pro, Max, Ultra, Team ou Enterprise.")
+        r["aviso"] = ("Plano gratuito: sem nenhum custo. O Claude Code costuma não estar disponível nele; o app vai "
+                      "tentar usá-lo e, se não der, oferece o modo pelo chat do claude.ai.")
     elif r["login"] and not r["assinatura"] and not PERMITIR_COBRANCA:
         r["erro"] = ("Esta conta é cobrada por uso (chave de API, Claude Console ou outro provedor). Para não "
                      "gerar nenhum gasto além da assinatura, o Caça-Vagas só funciona com login de um plano "

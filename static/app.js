@@ -380,7 +380,7 @@ function tratarEvento(ev, d, meta) {
   }
 }
 
-const custoTxt = (usd) => `uso equivalente a ~US$ ${usd.toFixed(2)}`;
+const custoTxt = (usd) => `≈ US$ ${usd.toFixed(2)} de uso do plano (não cobrado à parte)`;
 function setProgresso(n, meta) { $("#barra").style.width = Math.min(100, (100 * n) / meta) + "%"; }
 function modoBusca(on) {
   $("#progresso").classList.toggle("rodando", on);
@@ -527,10 +527,24 @@ function ajudaLogin(d) {
   return `
     <div class="opcao recomendada">
       <h3>Entre na sua conta Claude</h3>
-      <p>Uma janela vai abrir e o navegador vai pedir para você entrar. É preciso um plano Claude Pro ou Max
-         (ou uma conta da API da Anthropic). Ao terminar, volte aqui: esta tela atualiza sozinha.</p>
+      <p>Uma janela vai abrir e o navegador vai pedir para você entrar. Use a conta do seu plano Claude
+         (Pro, Max, Team ou Enterprise): o uso fica incluso no plano. Ao terminar, volte aqui: esta tela atualiza sozinha.</p>
       <div class="botoes"><button class="primary" data-acao="login">Entrar na conta</button>
         <span class="hint">ou rode num terminal:</span></div>
+      ${cmdBox(`${exe} auth login`)}
+    </div>`;
+}
+
+function ajudaTrocarConta(d) {
+  const exe = /\s/.test(d.caminho) ? `"${d.caminho}"` : d.caminho;
+  return `
+    <div class="opcao recomendada">
+      <h3>Entre com a conta do seu plano Claude</h3>
+      <p>O uso pela assinatura (Pro, Max, Team ou Enterprise) já está incluso no plano. Saia desta conta e entre
+         de novo escolhendo <b>conta Claude com assinatura</b> (não a Claude Console/API).</p>
+      ${cmdBox(`${exe} auth logout`)}
+      <div class="botoes"><button class="primary" data-acao="login">Entrar na conta</button>
+        <span class="hint">depois de sair, clique aqui ou rode:</span></div>
       ${cmdBox(`${exe} auth login`)}
     </div>`;
 }
@@ -547,7 +561,9 @@ function renderVerificacao(d) {
     check("#chkPronto", "pendente", "");
   } else {
     check("#chkInstalado", "ok", `${esc(d.versao)} · ${esc(d.origem)}<br><span title="${esc(d.caminho)}">${esc(d.caminho)}</span>`, "");
-    if (d.login === true) {
+    if (d.login === true && d.assinatura === false && !d.pronto) {
+      check("#chkLogin", "erro", esc(d.erro), ajudaTrocarConta(d));
+    } else if (d.login === true) {
       const c = d.conta;
       check("#chkLogin", "ok", [c.email && esc(c.email), c.plano && `plano ${esc(c.plano)}`,
                                 c.metodo && esc(c.metodo)].filter(Boolean).join(" · ") || "Conectado", "");
@@ -557,9 +573,9 @@ function renderVerificacao(d) {
       check("#chkLogin", "aviso", esc(d.erro || "Não consegui confirmar o login."), ajudaLogin(d));
     }
     check("#chkPronto", d.pronto ? "ok" : "pendente",
-          d.pronto ? "Tudo certo. O app vai usar este Claude Code e a sua conta." : "");
+          d.pronto ? "Tudo certo. O app usa este Claude Code e a sua assinatura: nenhum gasto além do plano." : "");
   }
-  $("#btnEntrar").disabled = !(d.pronto || (d.instalado && d.login === null));
+  $("#btnEntrar").disabled = !d.pronto;
 
   // resumo no painel de processo
   const info = $("#claudeInfo");
@@ -610,7 +626,6 @@ function fecharVerificacao() {
 
 $("#btnReverificar").addEventListener("click", () => { verif.ultimo = ""; verificar(true); });
 $("#btnEntrar").addEventListener("click", fecharVerificacao);
-$("#btnIgnorar").addEventListener("click", fecharVerificacao);
 $("#btnVerAmbiente").addEventListener("click", abrirVerificacao);
 
 $("#verificacao").addEventListener("click", async (e) => {

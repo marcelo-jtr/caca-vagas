@@ -25,13 +25,31 @@ vagas registradas, as repetidas descartadas, o tempo e o custo. A tabela tem fil
 | **Windows 10 ou 11, 64 bits** | Não há versão para macOS ou Linux do aplicativo (veja [Para desenvolvedores](#para-desenvolvedores)). |
 | **Microsoft Edge WebView2 Runtime** | Desenha a janela do app. Já vem no Windows 11 e na maioria dos Windows 10 atualizados. Se o app não abrir, [baixe aqui](https://developer.microsoft.com/microsoft-edge/webview2/) (opção *Evergreen Bootstrapper*). |
 | **Claude Code instalado** | O app **não traz o Claude Code junto**: ele usa o que está instalado no seu computador. Veja o [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta). |
-| **Conta Claude com acesso ao Claude Code** | Plano **Pro, Max, Team ou Enterprise**, ou uma conta da **Claude Console** (API, cobrada por uso). O plano gratuito não dá acesso ao Claude Code. |
+| **Assinatura Claude com acesso ao Claude Code** | Plano **Pro, Max, Team ou Enterprise**, com login no Claude Code. O plano gratuito não dá acesso ao Claude Code. Contas cobradas por uso (chave de API, Claude Console, Bedrock, Vertex) são **bloqueadas** de propósito: veja [Sem gasto adicional](#sem-gasto-adicional). |
 | **Internet** | A pesquisa de vagas é feita na web, em tempo real. |
 
-> **Uso do plano:** cada análise e cada busca consomem o limite do seu plano Claude (na API, são
-> cobradas). O app mostra o custo equivalente em dólares. Como referência, 3 vagas levaram cerca de
-> 3,5 minutos; uma busca de 30 vagas leva algo entre 15 e 30 minutos. O botão **Parar** interrompe na
-> hora.
+> **Uso do plano:** cada análise e cada busca consomem o limite do seu plano Claude, sem custo extra.
+> O app mostra quanto aquilo custaria pela API, só como referência de consumo. Como referência de
+> tempo, 3 vagas levaram cerca de 3,5 minutos; uma busca de 30 vagas leva algo entre 15 e 30 minutos.
+> O botão **Parar** interrompe na hora.
+
+### Sem gasto adicional
+
+O Caça-Vagas foi feito para **nunca gerar cobrança além da sua assinatura Claude**:
+
+- **Só funciona com login de assinatura** (Pro, Max, Team ou Enterprise). Antes de cada análise e de
+  cada busca, o app confere o tipo de conta (`claude auth status`). Se for uma conta cobrada por uso
+  (chave de API, Claude Console, Bedrock, Vertex), ele não executa nada e explica como trocar de conta.
+- **Ignora chaves de API do sistema.** Variáveis como `ANTHROPIC_API_KEY` são removidas antes de
+  iniciar o Claude Code, para ele não usá-las no lugar do seu plano.
+- **Para ao bater o limite do plano.** Se o limite acabar no meio de uma busca, o app para na hora,
+  mantém as vagas já encontradas e não tenta novas rodadas.
+- **O valor em US$ na tela não é cobrado.** É só a referência de quanto aquilo custaria pela API, para
+  você ter noção do consumo do plano.
+
+> **Confira também na sua conta:** alguns planos permitem ativar um **"uso extra"** pago que continua
+> funcionando depois do limite. O app não consegue ver nem mudar essa opção. Para garantir que nunca
+> haja cobrança, deixe-a **desativada** em claude.ai → Configurações → Uso/Cobrança.
 
 ---
 
@@ -105,7 +123,8 @@ Executar assim mesmo**. O aviso só aparece na primeira vez.
 Abra pelo `CacaVagas.exe`, pelo atalho ou pelo **Menu Iniciar**. Na primeira tela, a **verificação do ambiente** confere:
 
 1. ✔ **Claude Code instalado**: mostra a versão e onde foi encontrado.
-2. ✔ **Conta Claude conectada**: mostra a conta e o plano.
+2. ✔ **Conta Claude conectada**: mostra a conta e o plano, e confirma que é uma assinatura (sem
+   cobrança por uso).
 3. ✔ **Pronto para buscar vagas**: a tela se fecha sozinha.
 
 Se algum item ficar vermelho, a própria tela explica o que fazer: tem botões **Instalar agora**
@@ -157,7 +176,8 @@ Tudo fica salvo: ao reabrir o app, seu perfil, suas vagas e os status continuam 
 |---|---|
 | **"Claude Code não encontrado"** | Instale pelo [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta) ou informe o caminho do `claude.exe` na tela de verificação. O app procura em: variável `CACA_VAGAS_CLAUDE_CLI`, caminho salvo, `claude` no PATH, `%USERPROFILE%\.local\bin`, npm e extensão Claude Code do VS Code, VS Code Insiders, Cursor ou Windsurf. |
 | **"Sem login" / "não há conta conectada"** | Clique em **Entrar na conta** na tela de verificação, ou rode `claude auth login` num terminal. |
-| **Erro de limite de uso** | O limite do seu plano Claude acabou por enquanto. Espere ele renovar ou reduza a meta de vagas. |
+| **"Esta conta é cobrada por uso"** | O Claude Code está logado numa chave de API ou na Claude Console. Rode `claude auth logout` e depois `claude auth login`, escolhendo a conta Claude com assinatura. |
+| **"O limite de uso do seu plano Claude foi atingido"** | A busca parou para não gerar gasto. As vagas encontradas ficam salvas. Espere o limite renovar e use **Continuar buscando**, ou reduza a meta. |
 | **Versão portátil: erro ao abrir, "Failed to load Python DLL" ou similar** | Você abriu o programa de dentro do ZIP. Extraia o ZIP inteiro antes (botão direito → Extrair Tudo...). |
 | **O app não abre (nenhuma janela)** | Instale o [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Veja também o log em `%LOCALAPPDATA%\CacaVagas\caca-vagas.log`. |
 | **Aviso "O Windows protegeu o computador"** | É esperado (instalador sem assinatura digital paga): **Mais informações → Executar assim mesmo**. |
@@ -233,6 +253,7 @@ pacote de propósito. Para lançar uma versão nova, altere `VERSAO` em `desktop
 |---|---|
 | `CACA_VAGAS_MODELO` | Modelo a usar (ex.: `opus`, `sonnet`). Padrão: o do seu Claude Code. |
 | `CACA_VAGAS_CLAUDE_CLI` | Caminho de um `claude.exe` específico. |
+| `CACA_VAGAS_PERMITIR_COBRANCA_POR_USO` | `1` desliga a proteção de [Sem gasto adicional](#sem-gasto-adicional) e aceita chave de API ou Claude Console (cobradas por uso). Desligada por padrão. |
 
 Limites em `app.py`: `MAX_CONTINUACOES` (rodadas de "continue procurando", padrão 5) e `MAX_TURNOS`
 (passos do agente por rodada, padrão 80).

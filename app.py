@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import unicodedata
 import uuid
 from datetime import date
@@ -67,6 +68,29 @@ def ler_config() -> dict:
 def salvar_config(**kw) -> None:
     cfg = ler_config() | kw
     CONFIG.write_text(json.dumps({k: v for k, v in cfg.items() if v}, ensure_ascii=False), encoding="utf-8")
+
+# ---------------------------------------------------------------- sem gasto adicional
+# O app só usa o login da assinatura Claude (Pro/Max/Team/Enterprise). Estas variáveis fariam o Claude
+# Code usar uma chave de API ou outro provedor, cobrados por uso; por isso são removidas do processo
+# (e, portanto, de todo Claude Code que ele inicia).
+PERMITIR_COBRANCA = os.environ.get("CACA_VAGAS_PERMITIR_COBRANCA_POR_USO") == "1"
+VARIAVEIS_COBRADAS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+                      "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+                      "AWS_BEARER_TOKEN_BEDROCK")
+if not PERMITIR_COBRANCA:
+    for _v in VARIAVEIS_COBRADAS:
+        os.environ.pop(_v, None)
+
+PLANOS_ASSINATURA = {"pro", "max", "team", "enterprise"}
+
+
+def eh_assinatura(status: dict) -> bool:
+    """True só quando o login é comprovadamente uma assinatura Claude (uso incluso no plano)."""
+    provedor = (status.get("apiProvider") or "firstParty").lower()
+    metodo = (status.get("authMethod") or "").lower()
+    plano = (status.get("subscriptionType") or status.get("planTier") or "").lower()
+    return provedor == "firstparty" and (metodo == "claude.ai" or plano in PLANOS_ASSINATURA)
+
 
 MODELO = os.environ.get("CACA_VAGAS_MODELO") or None   # None = modelo padrão do seu Claude Code
 MAX_CONTINUACOES = 5            # quantas vezes pedir "continue procurando"
@@ -355,11 +379,52 @@ def relatar(m: AssistantMessage, emit) -> None:
             emit(("log", {"tipo": "pensamento", "msg": resumir(b.thinking, 400)}))
 
 
+_assinatura_ok = {"ate": 0.0}
+
+
+async def garantir_assinatura() -> None:
+    """Antes de qualquer uso do Claude: confirma que o login é de assinatura (nunca cobrado por uso)."""
+    if PERMITIR_COBRANCA or time.monotonic() < _assinatura_ok["ate"]:
+        return
+    caminho = cli_claude()
+    rc, out = await rodar_claude(caminho, "auth", "status")
+    try:
+        st = json.loads(out[out.index("{"):])
+    except ValueError:
+        raise RuntimeError("SEM_CONFIRMACAO_ASSINATURA")
+    if not st.get("loggedIn"):
+        raise RuntimeError("SEM_LOGIN")
+    if not eh_assinatura(st):
+        raise RuntimeError("CONTA_COBRADA_POR_USO")
+    _assinatura_ok["ate"] = time.monotonic() + 120     # evita checar a cada clique
+
+
+def msg_rodada(falha: str) -> str:
+    f = falha.lower()
+    if "limit" in f or "usage" in f or "quota" in f or "429" in f or "rate" in f:
+        return ("O limite de uso do seu plano Claude foi atingido. A busca parou aqui para não gerar gasto "
+                "adicional; as vagas já encontradas foram mantidas. Tente de novo quando o limite renovar.")
+    if "max_turns" in f:
+        return ("A rodada atingiu o limite de passos. A busca parou aqui; use \"Continuar buscando\" para "
+                "procurar mais vagas.")
+    return f"A busca parou por um erro do Claude Code: {falha[:300]}"
+
+
 def msg_erro(e: Exception) -> str:
     txt = str(e)
+    if "CONTA_COBRADA_POR_USO" in txt:
+        return ("Bloqueado para não gerar gasto adicional: o Claude Code está logado numa conta cobrada por uso "
+                "(API/Console). Entre com a conta do seu plano Claude (Pro, Max, Team ou Enterprise).")
+    if "SEM_CONFIRMACAO_ASSINATURA" in txt:
+        return ("Não consegui confirmar que o Claude Code usa a sua assinatura, então nada foi executado (para "
+                "não gerar gasto adicional). Atualize o Claude Code e tente de novo.")
+    if "SEM_LOGIN" in txt:
+        return "O Claude Code não está logado. Use \"verificar ambiente\" no painel Processo para entrar na conta."
     if "CLAUDE_NAO_ENCONTRADO" in txt:
         return ("Não encontrei o Claude Code neste computador. Recarregue a página e siga a tela de "
                 "verificação para instalar e entrar na sua conta.")
+    if any(t in txt.lower() for t in ("usage limit", "rate limit", "limit reached", "429")):
+        return msg_rodada(txt)
     if "login" in txt.lower() or "auth" in txt.lower():
         return "O Claude Code não está logado. Abra um terminal e rode `claude` para entrar na sua conta."
     return f"Erro ao executar o Claude Code: {txt[:400]}"
@@ -438,6 +503,7 @@ async def analisar(
 
     async def trabalho(emit):
         emit(("log", {"tipo": "info", "msg": f"Currículo recebido: {origem}"}))
+        await garantir_assinatura()
         emit(("log", {"tipo": "info", "msg": "Iniciando o Claude Code como headhunter…"}))
         opts = opcoes_base(
             pasta,
@@ -563,6 +629,7 @@ async def executar_busca(pasta: Path, pedido: PedidoBusca, meta: int, emit) -> N
     custo = 0.0
     emit(("status", {"msg": "Iniciando o Claude Code…", "total": 0, "meta": meta}))
     try:
+        await garantir_assinatura()
         async with ClaudeSDKClient(options=opts) as cliente:
             for rodada in range(MAX_CONTINUACOES + 1):
                 if rodada:
@@ -576,6 +643,7 @@ async def executar_busca(pasta: Path, pedido: PedidoBusca, meta: int, emit) -> N
                     emit(("rodada", {"n": 1, "msg": prompt, "total": 0, "meta": meta}))
                     await cliente.query(prompt)
 
+                falhou = ""
                 async for m in cliente.receive_response():
                     if isinstance(m, AssistantMessage):
                         relatar(m, emit)
@@ -583,8 +651,11 @@ async def executar_busca(pasta: Path, pedido: PedidoBusca, meta: int, emit) -> N
                         custo += m.total_cost_usd or 0
                         emit(("custo", {"usd": round(custo, 3)}))
                         if m.is_error:
-                            erros = "; ".join(m.errors or []) or m.subtype
-                            emit(("log", {"tipo": "aviso", "msg": f"Rodada terminou com aviso: {erros}"}))
+                            falhou = "; ".join(m.errors or []) or m.subtype or "erro"
+                if falhou:
+                    # não insiste: se foi o limite do plano, novas rodadas poderiam consumir "uso extra"
+                    emit(("erro", {"msg": msg_rodada(falhou)}))
+                    break
                 if estado["novas"] >= meta:
                     break
             else:
@@ -601,7 +672,7 @@ async def verificar():
     """Tela de verificação: o Claude Code está instalado, funciona e está logado?"""
     caminho, origem = localizar_claude()
     r = {"pronto": False, "instalado": False, "caminho": caminho or "", "origem": origem, "versao": "",
-         "login": None, "conta": {}, "erro": "", "instalador": INSTALADOR_OFICIAL,
+         "login": None, "assinatura": None, "conta": {}, "erro": "", "instalador": INSTALADOR_OFICIAL,
          "caminho_salvo": ler_config().get("claude_cli", "")}
     if not caminho:
         return r
@@ -619,12 +690,20 @@ async def verificar():
     try:
         st = json.loads(out[out.index("{"):])
     except ValueError:
-        r["erro"] = "Não consegui confirmar o login (versão antiga do Claude Code?). Tente usar mesmo assim."
+        r["erro"] = ("Não consegui confirmar o login nem o tipo de conta (versão antiga do Claude Code?). "
+                     "Atualize o Claude Code: o app só roda quando confirma que usa a sua assinatura.")
         return r
     r["login"] = bool(st.get("loggedIn"))
     r["conta"] = {"email": st.get("email") or "", "plano": st.get("subscriptionType") or st.get("planTier") or "",
                   "metodo": st.get("authMethod") or ""}
-    r["pronto"] = r["login"]
+    r["assinatura"] = eh_assinatura(st)
+    r["pronto"] = r["login"] and (r["assinatura"] or PERMITIR_COBRANCA)
+    if r["pronto"]:
+        _assinatura_ok["ate"] = time.monotonic() + 120
+    if r["login"] and not r["assinatura"] and not PERMITIR_COBRANCA:
+        r["erro"] = ("Esta conta é cobrada por uso (chave de API, Claude Console ou outro provedor). Para não "
+                     "gerar nenhum gasto além da assinatura, o Caça-Vagas só funciona com login de um plano "
+                     "Claude Pro, Max, Team ou Enterprise.")
     return r
 
 

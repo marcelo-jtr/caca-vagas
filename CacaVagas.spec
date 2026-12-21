@@ -6,7 +6,7 @@ from PyInstaller.utils.hooks import collect_submodules
 from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, StringStruct, StringTable,
                                                  VarFileInfo, VarStruct, VSVersionInfo)
 
-VERSAO = (1, 0, 0, 0)
+VERSAO = (1, 0, 1, 0)
 versao_txt = ".".join(map(str, VERSAO[:3]))
 info_versao = VSVersionInfo(
     ffi=FixedFileInfo(filevers=VERSAO, prodvers=VERSAO),

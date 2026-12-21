@@ -1,0 +1,5 @@
+claude-agent-sdk>=0.2.200
+fastapi>=0.168
+uvicorn[standard]>=0.30
+python-multipart>=0.0.20
+pywebview>=6.0

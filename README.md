@@ -1,0 +1,221 @@
+# Caça-Vagas
+
+**Seu headhunter com IA para Windows.** Envie o currículo e o Caça-Vagas, usando o Claude Code
+instalado no seu computador, faz o trabalho de um recrutador especializado em recolocação:
+
+1. **Analisa o currículo**: senioridade real, anos de experiência e competências mais fortes.
+2. **Sugere os 5 cargos com maior aderência** ao seu perfil. Você revisa e edita antes de buscar.
+3. **Pesquisa na internet vagas abertas e recentes** para esses cargos (LinkedIn, Gupy, Indeed,
+   Greenhouse, sites de carreira e outros) e descarta as de senioridade incompatível.
+4. **Continua procurando** em novas rodadas até atingir a meta (30 vagas, por padrão) sem repetir vagas.
+5. **Monta uma tabela** ordenada por compatibilidade. Para cada vaga traz empresa, cargo, local ou
+   remoto, link direto, data de publicação, compatibilidade de 0 a 100%, **3 motivos** pelos quais o
+   perfil combina e os **gaps** que podem eliminar o candidato.
+
+Todo o processo aparece ao vivo no painel **Processo**: cada busca feita, cada página aberta, as
+vagas registradas, as repetidas descartadas, o tempo e o custo. A tabela tem filtros, status por vaga
+(nova, interesse, candidatei, descartada) e exportação para Excel (CSV).
+
+---
+
+## Requisitos
+
+| Requisito | Detalhes |
+|---|---|
+| **Windows 10 ou 11, 64 bits** | Não há versão para macOS ou Linux do aplicativo (veja [Para desenvolvedores](#para-desenvolvedores)). |
+| **Microsoft Edge WebView2 Runtime** | Desenha a janela do app. Já vem no Windows 11 e na maioria dos Windows 10 atualizados. Se o app não abrir, [baixe aqui](https://developer.microsoft.com/microsoft-edge/webview2/) (opção *Evergreen Bootstrapper*). |
+| **Claude Code instalado** | O app **não traz o Claude Code junto**: ele usa o que está instalado no seu computador. Veja o [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta). |
+| **Conta Claude com acesso ao Claude Code** | Plano **Pro, Max, Team ou Enterprise**, ou uma conta da **Claude Console** (API, cobrada por uso). O plano gratuito não dá acesso ao Claude Code. |
+| **Internet** | A pesquisa de vagas é feita na web, em tempo real. |
+
+> **Uso do plano:** cada análise e cada busca consomem o limite do seu plano Claude (na API, são
+> cobradas). O app mostra o custo equivalente em dólares. Como referência, 3 vagas levaram cerca de
+> 3,5 minutos; uma busca de 30 vagas leva algo entre 15 e 30 minutos. O botão **Parar** interrompe na
+> hora.
+
+---
+
+## Instalação
+
+### 1. Instale o Claude Code e entre na sua conta
+
+Se você já usa o Claude Code (no terminal ou pela extensão do VS Code) e está logado, pule para o
+passo 2. Senão, escolha **uma** das opções:
+
+- **Instalador oficial (recomendado).** Abra o **PowerShell** e rode:
+  ```powershell
+  irm https://claude.ai/install.ps1 | iex
+  ```
+- **Extensão do VS Code.** No VS Code, abra Extensões (`Ctrl+Shift+X`), procure **Claude Code**
+  (publicada pela Anthropic) e instale.
+- **npm** (se você já tem Node.js 18 ou mais novo):
+  ```powershell
+  npm install -g @anthropic-ai/claude-code
+  ```
+
+Depois **entre na sua conta**. Abra um terminal novo e rode o comando abaixo, que abre o navegador
+para você fazer login:
+
+```powershell
+claude auth login
+```
+
+Não tem `claude` no terminal porque instalou só a extensão do VS Code? Abra o painel do Claude Code
+no VS Code e faça login por lá. O Caça-Vagas encontra a extensão sozinho e usa o mesmo login.
+
+> Não se preocupe se errar algo aqui: ao abrir, o Caça-Vagas confere tudo e mostra o que falta,
+> com botões para instalar e para entrar na conta.
+
+### 2. Baixe o instalador do Caça-Vagas
+
+Na página de **[Releases](https://github.com/marcelo-jtr/caca-vagas/releases/latest)**, baixe o
+arquivo `CacaVagas-Instalador-<versão>.exe`.
+
+### 3. Rode o instalador
+
+- Ele **não pede senha de administrador**: instala só para o seu usuário, em
+  `%LOCALAPPDATA%\Programs\Caca-Vagas`.
+- Pode aparecer o aviso azul **"O Windows protegeu o computador"**. Ele aparece porque o instalador
+  não tem assinatura digital paga, não porque haja algo errado. Clique em **Mais informações → Executar
+  assim mesmo**.
+- Se quiser, marque **"Criar atalho na Área de Trabalho"**.
+
+### 4. Abra o Caça-Vagas
+
+Abra pelo **Menu Iniciar** (ou pelo atalho). Na primeira tela, a **verificação do ambiente** confere:
+
+1. ✔ **Claude Code instalado**: mostra a versão e onde foi encontrado.
+2. ✔ **Conta Claude conectada**: mostra a conta e o plano.
+3. ✔ **Pronto para buscar vagas**: a tela se fecha sozinha.
+
+Se algum item ficar vermelho, a própria tela explica o que fazer: tem botões **Instalar agora**
+e **Entrar na conta** e um campo para informar o caminho do `claude.exe`. Ela confere de novo a cada
+5 segundos, então basta resolver e voltar.
+
+---
+
+## Como usar
+
+1. **Currículo:** arraste o PDF (ou TXT) ou cole o texto. Para `.docx`, salve antes como PDF.
+   Opcionalmente informe a localização desejada e a modalidade (remoto, híbrido, presencial).
+2. **Analisar currículo:** em cerca de 1 minuto aparecem o resumo do perfil e os 5 cargos sugeridos,
+   com a aderência de cada um. Desmarque ou edite os cargos se quiser.
+3. **Buscar vagas:** defina a meta (padrão 30) e acompanhe no painel **Processo**. As vagas entram
+   na tabela à medida que são encontradas.
+4. **Organize:** filtre por texto, compatibilidade mínima, modalidade e status. Clique no cargo para
+   abrir o anúncio no seu navegador. Use **Exportar CSV** para levar ao Excel.
+5. **Continuar buscando** procura mais vagas depois, sem repetir as que você já tem.
+
+Tudo fica salvo: ao reabrir o app, seu perfil, suas vagas e os status continuam lá.
+
+---
+
+## Privacidade e dados
+
+- **O que sai do seu computador:** o currículo é lido pelo Claude Code e enviado aos servidores
+  da Anthropic (como em qualquer uso do Claude), e as pesquisas são feitas na web. O Caça-Vagas não
+  tem servidor próprio e não envia seus dados a mais ninguém.
+- **O que fica no seu computador**, em `%LOCALAPPDATA%\CacaVagas`:
+  - `estado.json`: perfil, vagas encontradas e status;
+  - `dados\`: cópia dos currículos enviados e dos perfis gerados;
+  - `config.json`: caminho do Claude Code, se você informou um manualmente;
+  - `caca-vagas.log`: registro técnico para diagnóstico.
+- O servidor interno do app só aceita conexões do próprio computador (`127.0.0.1`) e da própria
+  janela do app.
+- **Desinstalar:** Configurações → Aplicativos → **Caça-Vagas** → Desinstalar. O desinstalador
+  pergunta se deve apagar também seus dados.
+
+---
+
+## Solução de problemas
+
+| Problema | O que fazer |
+|---|---|
+| **"Claude Code não encontrado"** | Instale pelo [passo 1](#1-instale-o-claude-code-e-entre-na-sua-conta) ou informe o caminho do `claude.exe` na tela de verificação. O app procura em: variável `CACA_VAGAS_CLAUDE_CLI`, caminho salvo, `claude` no PATH, `%USERPROFILE%\.local\bin`, npm e extensão Claude Code do VS Code, VS Code Insiders, Cursor ou Windsurf. |
+| **"Sem login" / "não há conta conectada"** | Clique em **Entrar na conta** na tela de verificação, ou rode `claude auth login` num terminal. |
+| **Erro de limite de uso** | O limite do seu plano Claude acabou por enquanto. Espere ele renovar ou reduza a meta de vagas. |
+| **O app não abre (nenhuma janela)** | Instale o [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Veja também o log em `%LOCALAPPDATA%\CacaVagas\caca-vagas.log`. |
+| **Aviso "O Windows protegeu o computador"** | É esperado (instalador sem assinatura digital paga): **Mais informações → Executar assim mesmo**. |
+| **Poucas vagas encontradas** | Amplie a localização, aceite outras modalidades, edite os cargos para títulos mais comuns ou use **Continuar buscando**. |
+| **Uma vaga já foi encerrada** | Os anúncios mudam rápido. O app prioriza vagas recentes, mas confirme sempre no link. |
+
+---
+
+## Para desenvolvedores
+
+### Requisitos
+
+- Windows 10/11 64 bits (para rodar só o servidor no navegador, macOS e Linux também servem)
+- Python 3.11 ou mais novo (desenvolvido e testado com 3.14)
+- Claude Code instalado e logado (em desenvolvimento, se nenhum for encontrado, é usado o que vem
+  com o pacote `claude-agent-sdk`)
+- Para gerar o instalador: [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+  (`winget install JRSoftware.InnoSetup`)
+
+### Rodar a partir do código
+
+```powershell
+git clone https://github.com/marcelo-jtr/caca-vagas.git
+cd caca-vagas
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python desktop.py              # abre o app em janela
+```
+
+Só o servidor, usando o navegador: `.venv\Scripts\python -m uvicorn app:app` e abra
+http://127.0.0.1:8000.
+
+### Gerar o aplicativo e o instalador
+
+```powershell
+.venv\Scripts\python build.py
+```
+
+Gera `dist\CacaVagas\CacaVagas.exe` (aplicativo em pasta, portátil) e
+`dist\CacaVagas-Instalador-<versão>.exe`. O Claude Code embutido no SDK (~320 MB) é removido do
+pacote de propósito. Para lançar uma versão nova, altere `VERSAO` em `desktop.py` e em
+`CacaVagas.spec`, gere de novo e publique o instalador numa Release.
+
+### Estrutura
+
+| Arquivo | Função |
+|---|---|
+| `app.py` | Servidor (FastAPI + Claude Agent SDK): análise do currículo e busca de vagas transmitidas ao vivo (SSE), deduplicação, verificação do Claude Code, estado salvo. |
+| `desktop.py` | O aplicativo: janela nativa (pywebview/WebView2), instância única, servidor numa porta livre, sem janelas de console, log em arquivo, "Salvar como" e links externos. |
+| `static/` | Interface (HTML/CSS/JS puro): passos, painel Processo, tabela, tela de verificação. |
+| `CacaVagas.spec` | Configuração do PyInstaller. |
+| `instalador.iss` | Script do Inno Setup. |
+| `build.py` | Gera o aplicativo e o instalador. |
+| `build_tools/gerar_icone.py` | Desenha `assets/icone.ico`. |
+
+### Como funciona
+
+- O Agent SDK roda o Claude Code em segundo plano só com as ferramentas `Read`, `WebSearch`,
+  `WebFetch` e `registrar_vagas`. Ele não tem acesso a terminal nem a edição de arquivos e não carrega
+  suas configurações pessoais do Claude Code (CLAUDE.md, hooks, plugins).
+- **Análise** (`POST /api/analisar`): o Claude lê o currículo e devolve um perfil estruturado
+  (JSON Schema) com os 5 cargos.
+- **Busca** (`POST /api/buscar`): o Claude pesquisa e registra vagas em lotes pela ferramenta
+  `registrar_vagas`. O servidor recusa repetições (mesmo link ou mesma empresa + cargo) e, se a meta
+  não foi atingida, manda *"Agora continue procurando até encontrar pelo menos N vagas aderentes, sem
+  repetir oportunidades"* na mesma conversa (até `MAX_CONTINUACOES` rodadas).
+- **Verificação** (`GET /api/verificar`): roda `claude --version` e `claude auth status`.
+
+### Configuração opcional (variáveis de ambiente)
+
+| Variável | Efeito |
+|---|---|
+| `CACA_VAGAS_MODELO` | Modelo a usar (ex.: `opus`, `sonnet`). Padrão: o do seu Claude Code. |
+| `CACA_VAGAS_CLAUDE_CLI` | Caminho de um `claude.exe` específico. |
+
+Limites em `app.py`: `MAX_CONTINUACOES` (rodadas de "continue procurando", padrão 5) e `MAX_TURNOS`
+(passos do agente por rodada, padrão 80).
+
+---
+
+## Licença
+
+[MIT](LICENSE).
+
+O Caça-Vagas é um projeto independente, sem afiliação com a Anthropic. "Claude" e "Claude Code" são
+marcas da Anthropic.

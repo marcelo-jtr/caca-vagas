@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caça-Vagas</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Caça-Vagas</h1>
+  <p class="sub">Seu headhunter com IA: analisa o currículo, escolhe os 5 cargos certos e pesquisa vagas abertas até bater a meta.</p>
+</header>
+
+<div class="layout">
+<main>
+  <!-- Passo 1 -->
+  <section id="passo1" class="card">
+    <h2><span class="num">1</span> Currículo</h2>
+    <label id="drop" class="drop">
+      <input type="file" id="arquivo" accept=".pdf,.txt,.md" hidden>
+      <span id="dropTxt">Arraste o PDF aqui ou <u>clique para escolher</u></span>
+    </label>
+    <details>
+      <summary>Ou cole o texto do currículo</summary>
+      <textarea id="texto" rows="8" placeholder="Cole aqui o conteúdo do currículo…"></textarea>
+    </details>
+    <div class="row">
+      <label>Localização desejada
+        <input id="local" placeholder="Ex.: São Paulo, Brasil — ou deixe vazio">
+      </label>
+      <label>Modalidade
+        <select id="modalidade">
+          <option value="qualquer">Qualquer</option>
+          <option value="remoto">Remoto</option>
+          <option value="hibrido">Híbrido</option>
+          <option value="presencial">Presencial</option>
+        </select>
+      </label>
+    </div>
+    <button id="btnAnalisar" class="primary">Analisar currículo</button>
+  </section>
+
+  <!-- Passo 2 -->
+  <section id="passo2" class="card" hidden>
+    <h2><span class="num">2</span> Perfil e 5 cargos com maior aderência</h2>
+    <div id="perfil"></div>
+    <p class="hint">Desmarque ou edite os cargos antes de buscar.</p>
+    <div id="cargos"></div>
+    <div class="row">
+      <label>Meta de vagas <input id="meta" type="number" min="5" max="100" value="30"></label>
+      <button id="btnBuscar" class="primary">Buscar vagas</button>
+    </div>
+  </section>
+
+  <!-- Passo 3 -->
+  <section id="passo3" class="card" hidden>
+    <div class="head3">
+      <h2><span class="num">3</span> Vagas <small id="contador"></small></h2>
+      <div class="acoes">
+        <button id="btnParar" hidden>Parar</button>
+        <button id="btnMais" hidden>Continuar buscando</button>
+        <button id="btnCsv">Exportar CSV</button>
+        <button id="btnLimpar" class="ghost">Limpar</button>
+      </div>
+    </div>
+
+    <div class="filtros">
+      <input id="fTexto" placeholder="Filtrar por empresa, cargo, local…">
+      <label>Compat. mín. <input id="fMin" type="range" min="0" max="100" step="5" value="0"> <b id="fMinV">0%</b></label>
+      <select id="fModal">
+        <option value="">Toda modalidade</option>
+        <option value="remoto">Remoto</option>
+        <option value="hibrido">Híbrido</option>
+        <option value="presencial">Presencial</option>
+        <option value="nao_informado">Não informado</option>
+      </select>
+      <select id="fStatus">
+        <option value="">Todo status</option>
+        <option value="nova">Nova</option>
+        <option value="interesse">Interesse</option>
+        <option value="candidatei">Candidatei</option>
+        <option value="descartada">Descartada</option>
+      </select>
+    </div>
+
+    <div class="tabela-wrap">
+      <table>
+        <thead><tr>
+          <th data-sort="compatibilidade" class="num-col">Compat.</th>
+          <th data-sort="empresa">Empresa</th>
+          <th data-sort="cargo">Cargo</th>
+          <th data-sort="localizacao">Local / modalidade</th>
+          <th data-sort="data_publicacao">Publicada</th>
+          <th>Por que combina</th>
+          <th>Gaps</th>
+          <th>Status</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <p id="vazio" class="hint">Nenhuma vaga ainda.</p>
+    </div>
+  </section>
+</main>
+
+<!-- Painel de processo -->
+<aside id="processo" class="card">
+  <div class="proc-head">
+    <h2>Processo</h2>
+    <span id="estadoGeral" class="pill">Aguardando currículo</span>
+  </div>
+  <p id="claudeInfo" class="hint"><span id="claudeTxt">Verificando o Claude Code…</span> · <button id="btnVerAmbiente" class="link">verificar ambiente</button></p>
+
+  <ol id="etapas">
+    <li data-etapa="curriculo"><b>Currículo enviado</b><span class="det">PDF, TXT ou texto colado</span></li>
+    <li data-etapa="analise"><b>Análise do headhunter</b><span class="det">Senioridade, experiência e competências</span></li>
+    <li data-etapa="cargos"><b>5 cargos com maior aderência</b><span class="det">Você revisa antes de buscar</span></li>
+    <li data-etapa="pesquisa"><b>Pesquisa de vagas na web</b><span class="det">Vagas recentes, filtradas por senioridade</span></li>
+    <li data-etapa="continuar"><b>“Continue procurando…”</b><span class="det">Novas rodadas até a meta, sem repetir</span></li>
+    <li data-etapa="tabela"><b>Tabela por compatibilidade</b><span class="det">Motivos e gaps de cada vaga</span></li>
+  </ol>
+
+  <div id="progresso"><div id="barra"></div></div>
+  <div class="stats">
+    <div><b id="sBuscas">0</b><span>buscas</span></div>
+    <div><b id="sPaginas">0</b><span>páginas</span></div>
+    <div><b id="sVagas">0</b><span>vagas</span></div>
+    <div><b id="sRepetidas">0</b><span>repetidas</span></div>
+  </div>
+  <div class="linha-meta"><span id="sTempo">00:00</span><span id="custo"></span></div>
+  <div id="fontes" class="tags"></div>
+
+  <div class="feed-head">
+    <span>Atividade ao vivo</span>
+    <label class="hint"><input type="checkbox" id="mostrarPensamento" checked> raciocínio</label>
+  </div>
+  <ol id="feed"><li class="vazio hint">Envie o currículo para começar. Cada passo do Claude aparece aqui.</li></ol>
+</aside>
+</div>
+
+<!-- Tela de verificação do ambiente -->
+<div id="verificacao" class="verif" role="dialog" aria-modal="true" aria-labelledby="verifTitulo">
+  <div class="verif-box card">
+    <h2 id="verifTitulo">Verificação do ambiente</h2>
+    <p class="hint">O Caça-Vagas usa o <b>Claude Code instalado neste computador</b>, com a sua conta Claude.
+      Antes de começar, vamos conferir se está tudo pronto.</p>
+    <ol class="checks">
+      <li id="chkInstalado" class="check"><span class="ico"></span>
+        <div><b>Claude Code instalado</b><div class="det"></div><div class="ajuda"></div></div></li>
+      <li id="chkLogin" class="check"><span class="ico"></span>
+        <div><b>Conta Claude conectada</b><div class="det"></div><div class="ajuda"></div></div></li>
+      <li id="chkPronto" class="check"><span class="ico"></span>
+        <div><b>Pronto para buscar vagas</b><div class="det"></div></div></li>
+    </ol>
+    <div class="verif-acoes">
+      <span id="verifAuto" class="hint"></span>
+      <button id="btnReverificar">Verificar novamente</button>
+      <button id="btnEntrar" class="primary" disabled>Começar</button>
+    </div>
+    <p class="verif-rodape"><button id="btnIgnorar" class="link">Continuar mesmo assim</button></p>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

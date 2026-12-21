@@ -1,0 +1,662 @@
+"use strict";
+const $ = (s) => document.querySelector(s);
+const CHAVE = "cacaVagas.v1";
+
+// ---------- estado (salvo pelo aplicativo em estado.json, sobrevive a reinícios)
+const vazio = () => ({ sid: null, perfil: null, cargos: [], vagas: [], status: {} });
+let st = vazio();
+let sort = { campo: "compatibilidade", asc: false };
+let controlador = null;
+let arquivoSel = null;
+const APP = () => window.pywebview?.api;     // presente quando roda como aplicativo
+
+async function carregarEstado() {
+  try {
+    const r = await fetch("/api/estado");
+    const j = await r.json();
+    if (j && Object.keys(j).length) return Object.assign(vazio(), j);
+  } catch { /* servidor indisponível: começa vazio */ }
+  try {                                      // migra o que estava salvo no navegador (versões antigas)
+    const antigo = JSON.parse(localStorage.getItem(CHAVE) || "null");
+    if (antigo) { st = Object.assign(vazio(), antigo); gravarAgora(); return st; }
+  } catch { /* nada a migrar */ }
+  return vazio();
+}
+let salvarTimer = 0;
+function gravarAgora() {
+  clearTimeout(salvarTimer);
+  return fetch("/api/estado", { method: "POST", headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify(st), keepalive: true }).catch(() => {});
+}
+function salvar() {
+  clearTimeout(salvarTimer);
+  salvarTimer = setTimeout(gravarAgora, 400);
+}
+addEventListener("pagehide", () => { if (salvarTimer) gravarAgora(); });
+
+// no aplicativo, links externos abrem no navegador padrão (e vscode: no VS Code)
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[href]");
+  if (!a || !APP()) return;
+  const href = a.getAttribute("href");
+  if (/^(https?:|vscode:)/i.test(href)) { e.preventDefault(); APP().abrir_externo(href); }
+});
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const urlSegura = (u) => /^https?:\/\//i.test(u) ? u : "#";
+
+function toast(msg, ms = 4500) {
+  const t = $("#toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms);
+}
+
+// =====================================================================
+// Painel de processo
+// =====================================================================
+const proc = {
+  stats: { buscas: 0, paginas: 0, vagas: 0, repetidas: 0 },
+  fontes: new Map(),
+  inicio: 0, timer: 0,
+};
+
+function etapa(id, estado, detalhe) {
+  const li = document.querySelector(`#etapas li[data-etapa="${id}"]`);
+  li.classList.remove("ativo", "ok", "erro");
+  if (estado) li.classList.add(estado);
+  if (detalhe != null) li.querySelector(".det").textContent = detalhe;
+}
+function estadoGeral(txt, classe = "") {
+  const p = $("#estadoGeral"); p.textContent = txt; p.className = "pill " + classe;
+}
+
+function zerarStats() {
+  proc.stats = { buscas: 0, paginas: 0, vagas: 0, repetidas: 0 };
+  proc.fontes.clear();
+  renderStats();
+}
+function renderStats() {
+  $("#sBuscas").textContent = proc.stats.buscas;
+  $("#sPaginas").textContent = proc.stats.paginas;
+  $("#sVagas").textContent = proc.stats.vagas;
+  $("#sRepetidas").textContent = proc.stats.repetidas;
+  const top = [...proc.fontes].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  $("#fontes").innerHTML = top.map(([d, n]) => `<span class="tag">${esc(d)}<b>${n}</b></span>`).join("");
+}
+
+function iniciarRelogio() {
+  proc.inicio = Date.now();
+  clearInterval(proc.timer);
+  const tick = () => {
+    const s = Math.floor((Date.now() - proc.inicio) / 1000);
+    $("#sTempo").textContent = `⏱ ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  };
+  tick(); proc.timer = setInterval(tick, 1000);
+}
+const pararRelogio = () => clearInterval(proc.timer);
+
+function dominio(u) {
+  try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; }
+}
+
+const ROTULOS = { busca: "busca", pagina: "página", leitura: "leitura", texto: "claude", pensamento: "raciocínio",
+                  vaga: "vaga", lote: "lote", info: "info", aviso: "aviso", erro: "erro" };
+
+function feed(tipo, msg, html) {
+  const ol = $("#feed");
+  ol.querySelector(".vazio")?.remove();
+  const perto = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 60;
+  const li = document.createElement("li");
+  li.className = tipo;
+  const hora = new Date().toLocaleTimeString("pt-BR");
+  let corpo;
+  if (html != null) corpo = html;
+  else if (tipo === "busca") corpo = `“${esc(msg)}”`;
+  else if (tipo === "pagina") {
+    let cam = "";
+    try { const u = new URL(msg); cam = u.pathname + u.search; } catch { /* url inválida */ }
+    if (cam.length > 60) cam = cam.slice(0, 59) + "…";
+    corpo = `<a href="${esc(urlSegura(msg))}" target="_blank" rel="noopener noreferrer"><span class="dom">${esc(dominio(msg))}</span><span class="cam">${esc(cam)}</span></a>`;
+  } else corpo = esc(msg);
+  li.innerHTML = `<time>${hora}</time><div class="txt"><span class="rot">${ROTULOS[tipo] || tipo}</span>${corpo}</div>`;
+  ol.appendChild(li);
+  while (ol.children.length > 500) ol.firstElementChild.remove();
+  if (perto) ol.scrollTop = ol.scrollHeight;
+
+  if (tipo === "busca") proc.stats.buscas++;
+  if (tipo === "pagina") { proc.stats.paginas++; const d = dominio(msg); proc.fontes.set(d, (proc.fontes.get(d) || 0) + 1); }
+  renderStats();
+}
+
+function feedRodada(n, msg) {
+  const ol = $("#feed");
+  ol.querySelector(".vazio")?.remove();
+  const li = document.createElement("li");
+  li.className = "rodada";
+  if (n === 1) {
+    li.innerHTML = `<b>Rodada 1 · pedido ao headhunter</b>
+      <q>Pesquise vagas abertas e recentes para os cargos-alvo, priorizando alta compatibilidade e descartando senioridade incompatível.</q>
+      <details><summary class="hint">ver prompt completo</summary><pre>${esc(msg)}</pre></details>`;
+  } else {
+    li.innerHTML = `<b>Rodada ${n} · você → Claude</b><q>${esc(msg)}</q>`;
+  }
+  ol.appendChild(li);
+  ol.scrollTop = ol.scrollHeight;
+}
+
+$("#mostrarPensamento").addEventListener("change", (e) =>
+  $("#feed").classList.toggle("sem-pensamento", !e.target.checked));
+
+function limparFeed() { $("#feed").innerHTML = ""; }
+
+// =====================================================================
+// Passo 1: currículo + análise (transmitida ao vivo)
+// =====================================================================
+const drop = $("#drop");
+$("#arquivo").addEventListener("change", (e) => escolher(e.target.files[0]));
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); escolher(e.dataTransfer.files[0]); });
+function escolher(f) {
+  if (!f) return;
+  arquivoSel = f;
+  drop.classList.add("ok");
+  $("#dropTxt").textContent = `📄 ${f.name} (${Math.round(f.size / 1024)} KB) — clique para trocar`;
+  etapa("curriculo", "ok", f.name);
+  estadoGeral("Pronto para analisar");
+}
+$("#texto").addEventListener("input", () => {
+  if (!arquivoSel && $("#texto").value.trim()) etapa("curriculo", "ok", "Texto colado");
+});
+
+$("#btnAnalisar").addEventListener("click", async () => {
+  if (!arquivoSel && !$("#texto").value.trim()) return toast("Envie o PDF ou cole o texto do currículo.");
+  const fd = new FormData();
+  if (arquivoSel) fd.append("arquivo", arquivoSel);
+  fd.append("texto", $("#texto").value);
+  fd.append("localizacao", $("#local").value);
+
+  const btn = $("#btnAnalisar");
+  btn.disabled = true; btn.textContent = "Claude lendo o currículo…";
+  limparFeed(); zerarStats(); iniciarRelogio();
+  $("#custo").textContent = "";
+  etapa("curriculo", "ok", arquivoSel ? arquivoSel.name : "Texto colado");
+  etapa("analise", "ativo", "Lendo o currículo (≈1 min)");
+  ["cargos", "pesquisa", "continuar", "tabela"].forEach((e) => etapa(e, ""));
+  estadoGeral("Analisando", "ativo");
+
+  let recebeu = false, falhou = false;
+  try {
+    const r = await fetch("/api/analisar", { method: "POST", body: fd });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(j.detail || `Erro ${r.status}`);
+    }
+    await lerSSE(r.body, (ev, d) => {
+      if (ev === "log") feed(d.tipo, d.msg);
+      else if (ev === "erro") { falhou = true; feed("erro", d.msg); toast(d.msg, 8000); }
+      else if (ev === "perfil") {
+        recebeu = true;
+        st.sid = d.sid; st.perfil = d.perfil;
+        st.cargos = d.perfil.cargos.map((c) => ({ titulo: c.titulo, ativo: true }));
+        st.local = $("#local").value; st.modalidade = $("#modalidade").value;
+        salvar();
+        const p = d.perfil;
+        etapa("analise", "ok", `${p.senioridade} · ${p.anos_experiencia} anos de experiência`);
+        etapa("cargos", "ativo", "Revise os cargos e clique em Buscar vagas");
+        feed("info", `Perfil pronto: ${p.cargos.length} cargos sugeridos — ${p.cargos.map((c) => c.titulo).join(", ")}`);
+        if (d.usd) $("#custo").textContent = custoTxt(d.usd);
+        renderPerfil();
+        $("#passo2").scrollIntoView({ behavior: "smooth" });
+      }
+    });
+    if (!recebeu && !falhou) throw new Error("A análise terminou sem devolver o perfil. Tente de novo.");
+  } catch (e) {
+    falhou = true; toast(e.message); feed("erro", e.message);
+  } finally {
+    pararRelogio();
+    btn.disabled = false; btn.textContent = "Analisar currículo";
+    if (!recebeu) { etapa("analise", "erro", "Falhou — veja a atividade abaixo"); estadoGeral("Erro", "erro"); }
+    else estadoGeral("Aguardando você", "ativo");
+  }
+});
+
+// =====================================================================
+// Passo 2: perfil e cargos
+// =====================================================================
+function renderPerfil() {
+  const p = st.perfil; if (!p) return;
+  $("#passo2").hidden = false;
+  $("#perfil").innerHTML = `
+    <p class="resumo"><b>${esc(p.nome)}</b> — ${esc(p.resumo)}</p>
+    <p class="meta-perfil">${esc(p.senioridade)} · ${esc(p.anos_experiencia)} anos · ${esc(p.localizacao)}
+      ${p.idiomas?.length ? "· " + p.idiomas.map(esc).join(", ") : ""}</p>
+    <div class="tags">${p.competencias_chave.map((c) => `<span class="tag">${esc(c)}</span>`).join("")}</div>`;
+  const box = $("#cargos"); box.innerHTML = "";
+  p.cargos.forEach((c, i) => {
+    const sel = st.cargos[i] || { titulo: c.titulo, ativo: true };
+    const el = document.createElement("div");
+    el.className = "cargo" + (sel.ativo ? "" : " off");
+    el.innerHTML = `
+      <input type="checkbox" ${sel.ativo ? "checked" : ""}>
+      <div><input type="text" value="${esc(sel.titulo)}">
+        <div class="just">${esc(c.senioridade)} · ${esc(c.justificativa)}</div></div>
+      <span class="compat ${classe(c.aderencia)}">${c.aderencia}%</span>`;
+    el.querySelector("input[type=checkbox]").addEventListener("change", (e) => {
+      sel.ativo = e.target.checked; el.classList.toggle("off", !sel.ativo); salvar(); });
+    el.querySelector("input[type=text]").addEventListener("input", (e) => { sel.titulo = e.target.value; salvar(); });
+    st.cargos[i] = sel;
+    box.appendChild(el);
+  });
+}
+
+$("#btnBuscar").addEventListener("click", () => buscar());
+$("#btnMais").addEventListener("click", () => buscar());
+$("#btnParar").addEventListener("click", () => controlador?.abort());
+
+// =====================================================================
+// Passo 3: busca com streaming (SSE via fetch)
+// =====================================================================
+let rodadaAtual = 0;
+
+async function buscar() {
+  const cargos = st.cargos.filter((c) => c.ativo && c.titulo.trim()).map((c) => c.titulo.trim());
+  if (!cargos.length) return toast("Marque ao menos um cargo.");
+  const meta = Math.max(5, Math.min(100, +$("#meta").value || 30));
+  $("#passo3").hidden = false;
+  modoBusca(true);
+  const inicio = st.vagas.length;
+  rodadaAtual = 0;
+  limparFeed(); zerarStats(); iniciarRelogio(); setProgresso(0, meta);
+  $("#custo").textContent = "";
+  etapa("cargos", "ok", `${cargos.length} cargo(s): ${cargos.join(", ")}`);
+  etapa("pesquisa", "ativo", "Iniciando…");
+  etapa("continuar", "", `Só se faltar vaga para a meta de ${meta}`);
+  etapa("tabela", st.vagas.length ? "ativo" : "", st.vagas.length ? "Atualizando ao vivo" : null);
+  estadoGeral("Pesquisando", "ativo");
+
+  let fim = null;
+  controlador = new AbortController();
+  try {
+    const r = await fetch("/api/buscar", {
+      method: "POST", signal: controlador.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sid: st.sid, cargos, meta,
+        localizacao: $("#local").value || st.local || "",
+        modalidade: $("#modalidade").value || st.modalidade || "qualquer",
+        ja_vistas: st.vagas.map((v) => ({ empresa: v.empresa, cargo: v.cargo, link: v.link })),
+      }),
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(j.detail || `Erro ${r.status}`);
+    }
+    await lerSSE(r.body, (ev, d) => { if (ev === "fim") fim = d; tratarEvento(ev, d, meta); });
+  } catch (e) {
+    if (e.name !== "AbortError") { toast(e.message); feed("erro", e.message); }
+    else feed("aviso", "Busca interrompida por você.");
+  } finally {
+    modoBusca(false);
+    pararRelogio();
+    const n = st.vagas.length - inicio;
+    const etapaAtiva = rodadaAtual > 1 ? "continuar" : "pesquisa";
+    if (fim && fim.total >= fim.meta) {
+      etapa(etapaAtiva, "ok");
+      if (rodadaAtual <= 1) { etapa("pesquisa", "ok", `${n} vagas na 1ª rodada`); etapa("continuar", "ok", "Não foi preciso: meta batida"); }
+      else etapa("continuar", "ok", `${rodadaAtual} rodadas · meta de ${fim.meta} atingida`);
+      estadoGeral("Concluído", "ok");
+    } else {
+      etapa(etapaAtiva, "erro", fim ? `Parou com ${n} de ${meta} vagas` : `Interrompida com ${n} vagas novas`);
+      estadoGeral(fim ? "Concluído (abaixo da meta)" : "Interrompido", fim ? "ok" : "erro");
+    }
+    etapa("tabela", st.vagas.length ? "ok" : "", st.vagas.length
+      ? `${st.vagas.length} vagas · ${n} novas nesta busca` : null);
+  }
+}
+
+async function lerSSE(body, cb) {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value.replace(/\r\n/g, "\n");
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const bloco = buf.slice(0, i); buf = buf.slice(i + 2);
+      let ev = "message", data = "";
+      for (const l of bloco.split("\n")) {
+        if (l.startsWith("event: ")) ev = l.slice(7);
+        else if (l.startsWith("data: ")) data += l.slice(6);
+      }
+      if (data) cb(ev, JSON.parse(data));
+    }
+  }
+}
+
+function tratarEvento(ev, d, meta) {
+  switch (ev) {
+    case "rodada":
+      rodadaAtual = d.n;
+      feedRodada(d.n, d.msg);
+      if (d.n > 1) {
+        etapa("pesquisa", "ok", `Rodada 1: ${d.total} vagas`);
+        etapa("continuar", "ativo", `Rodada ${d.n} · ${d.total} de ${d.meta} vagas`);
+      }
+      break;
+    case "status":
+      setProgresso(d.total, d.meta);
+      if (rodadaAtual > 1) etapa("continuar", "ativo", `Rodada ${rodadaAtual} · ${d.total} de ${d.meta} vagas`);
+      else if (rodadaAtual === 1) etapa("pesquisa", "ativo", `${d.total} de ${d.meta} vagas · ${proc.stats.buscas} buscas`);
+      else etapa("pesquisa", "ativo", d.msg);
+      break;
+    case "log":
+      feed(d.tipo, d.msg);
+      if (d.tipo === "busca" && rodadaAtual === 1)
+        etapa("pesquisa", "ativo", `Pesquisando: “${d.msg}”`);
+      break;
+    case "lote":
+      proc.stats.repetidas += d.recusadas;
+      feed("lote", null, `${d.aceitas} nova(s) registrada(s)` +
+        (d.recusadas ? `, ${d.recusadas} repetida(s) descartada(s)` +
+          (d.nomes_recusados.length ? ` <span class="hint">(${d.nomes_recusados.map(esc).join("; ")})</span>` : "") : "") +
+        ` · total ${d.total}/${d.meta}`);
+      break;
+    case "custo": $("#custo").textContent = custoTxt(d.usd); break;
+    case "vaga":
+      d.encontrada_em = new Date().toISOString();
+      st.vagas.push(d); salvar(); renderTabela(d.id);
+      proc.stats.vagas++;
+      feed("vaga", null, `<b>${esc(d.empresa)}</b> — ${esc(d.cargo)} <span class="compat ${classe(d.compatibilidade)}">${d.compatibilidade}%</span>`);
+      etapa("tabela", "ativo", `${st.vagas.length} vagas, ordenadas por compatibilidade`);
+      break;
+    case "erro": toast(d.msg, 8000); feed("erro", d.msg); break;
+    case "fim":
+      feed("info", `Concluído: ${d.total} vagas novas (meta ${d.meta}).`);
+      $("#custo").textContent = custoTxt(d.usd);
+      setProgresso(d.total, d.meta);
+      break;
+  }
+}
+
+const custoTxt = (usd) => `uso equivalente a ~US$ ${usd.toFixed(2)}`;
+function setProgresso(n, meta) { $("#barra").style.width = Math.min(100, (100 * n) / meta) + "%"; }
+function modoBusca(on) {
+  $("#progresso").classList.toggle("rodando", on);
+  $("#btnParar").hidden = !on;
+  $("#btnMais").hidden = on || !st.sid;
+  $("#btnBuscar").disabled = on;
+  $("#btnAnalisar").disabled = on;
+}
+
+// =====================================================================
+// Tabela
+// =====================================================================
+const classe = (n) => (n >= 80 ? "c-alta" : n >= 60 ? "c-media" : "c-baixa");
+const MODAL = { remoto: "Remoto", hibrido: "Híbrido", presencial: "Presencial", nao_informado: "—" };
+
+["#fTexto", "#fMin", "#fModal", "#fStatus"].forEach((s) => $(s).addEventListener("input", () => {
+  $("#fMinV").textContent = $("#fMin").value + "%"; renderTabela(); }));
+document.querySelectorAll("th[data-sort]").forEach((th) => th.addEventListener("click", () => {
+  const c = th.dataset.sort;
+  sort = { campo: c, asc: sort.campo === c ? !sort.asc : c !== "compatibilidade" && c !== "data_publicacao" };
+  renderTabela();
+}));
+
+function visiveis() {
+  const q = $("#fTexto").value.trim().toLowerCase(), min = +$("#fMin").value;
+  const mod = $("#fModal").value, stt = $("#fStatus").value;
+  const lista = st.vagas.filter((v) =>
+    v.compatibilidade >= min && (!mod || v.modalidade === mod) &&
+    (!stt || (st.status[v.id] || "nova") === stt) &&
+    (!q || `${v.empresa} ${v.cargo} ${v.localizacao} ${v.cargo_alvo}`.toLowerCase().includes(q)));
+  const { campo, asc } = sort;
+  lista.sort((a, b) => {
+    const x = a[campo] ?? "", y = b[campo] ?? "";
+    const r = typeof x === "number" ? x - y : String(x).localeCompare(String(y), "pt-BR");
+    return (asc ? r : -r) || b.compatibilidade - a.compatibilidade;
+  });
+  return lista;
+}
+
+function renderTabela(destaque) {
+  document.querySelectorAll("th[data-sort]").forEach((th) => {
+    th.classList.toggle("sorted", th.dataset.sort === sort.campo);
+    th.classList.toggle("asc", th.dataset.sort === sort.campo && sort.asc);
+  });
+  const lista = visiveis();
+  const frag = document.createDocumentFragment();
+  for (const v of lista) {
+    const tr = document.createElement("tr");
+    const s = st.status[v.id] || "nova";
+    if (v.id === destaque) tr.className = "nova-linha";
+    if (s === "descartada") tr.classList.add("descartada");
+    tr.innerHTML = `
+      <td><span class="compat ${classe(v.compatibilidade)}">${v.compatibilidade}%</span></td>
+      <td>${esc(v.empresa)}<div class="fonte">${esc(v.fonte)}</div></td>
+      <td><div class="cargo-t"><a href="${esc(urlSegura(v.link))}" target="_blank" rel="noopener noreferrer">${esc(v.cargo)} ↗</a></div>
+          <div class="alvo">${esc(v.cargo_alvo)}</div></td>
+      <td>${esc(v.localizacao)}<div class="modal">${MODAL[v.modalidade] || "—"}</div></td>
+      <td>${v.data_publicacao ? esc(fmtData(v.data_publicacao)) : '<span class="hint">—</span>'}</td>
+      <td><ul>${v.motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></td>
+      <td class="gaps"><ul>${v.gaps.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></td>
+      <td><select data-id="${v.id}">
+        ${["nova", "interesse", "candidatei", "descartada"].map((o) =>
+          `<option value="${o}" ${o === s ? "selected" : ""}>${o[0].toUpperCase() + o.slice(1)}</option>`).join("")}
+      </select></td>`;
+    frag.appendChild(tr);
+  }
+  const tb = $("#tbody"); tb.replaceChildren(frag);
+  $("#vazio").hidden = lista.length > 0;
+  $("#contador").textContent = st.vagas.length ? `${lista.length} de ${st.vagas.length}` : "";
+}
+$("#tbody").addEventListener("change", (e) => {
+  if (e.target.matches("select[data-id]")) { st.status[e.target.dataset.id] = e.target.value; salvar(); renderTabela(); }
+});
+function fmtData(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? `${m[3]}/${m[2]}/${m[1]}` : s; }
+
+// ---------- exportar / limpar
+$("#btnCsv").addEventListener("click", async () => {
+  const cols = ["compatibilidade", "empresa", "cargo", "cargo_alvo", "localizacao", "modalidade",
+                "data_publicacao", "link", "motivos", "gaps", "fonte", "status"];
+  const cel = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`;
+  const linhas = visiveis().map((v) => cols.map((c) =>
+    cel(c === "status" ? st.status[v.id] || "nova" : Array.isArray(v[c]) ? v[c].join(" | ") : v[c])).join(";"));
+  const texto = [cols.join(";"), ...linhas].join("\r\n");
+  const nome = `vagas-${new Date().toISOString().slice(0, 10)}.csv`;
+  if (APP()) {                               // aplicativo: janela "Salvar como" do Windows
+    const salvo = await APP().salvar_csv(nome, texto);
+    if (salvo) toast(`Planilha salva em ${salvo}`);
+    return;
+  }
+  const blob = new Blob(["\ufeff" + texto], { type: "text/csv;charset=utf-8" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: nome });
+  a.click(); URL.revokeObjectURL(a.href);
+});
+$("#btnLimpar").addEventListener("click", () => {
+  if (!confirm("Apagar todas as vagas salvas?")) return;
+  st.vagas = []; st.status = {}; salvar(); renderTabela();
+  etapa("tabela", "", "Motivos e gaps de cada vaga");
+});
+
+// =====================================================================
+// Tela de verificação: o Claude Code está instalado e logado?
+// =====================================================================
+const verif = { ultimo: "", timer: 0, entrou: false, rodando: false };
+
+function check(id, estado, det, ajuda) {
+  const li = $(id);
+  li.className = "check " + estado;
+  li.querySelector(".det").innerHTML = det || "";
+  const aj = li.querySelector(".ajuda");
+  if (aj && ajuda !== undefined) aj.innerHTML = ajuda;
+}
+
+const cmdBox = (txt) => `<div class="cmd"><code>${esc(txt)}</code><button data-copiar="${esc(txt)}">Copiar</button></div>`;
+
+function ajudaInstalar(d) {
+  return `
+    <div class="opcao recomendada">
+      <h3>Opção 1 — Instalador oficial <small>recomendado</small></h3>
+      <p>Abre uma janela do PowerShell que baixa e instala o Claude Code. Leva cerca de 1 minuto.</p>
+      <div class="botoes"><button class="primary" data-acao="instalar">Instalar agora</button>
+        <span class="hint">ou cole no PowerShell:</span></div>
+      ${cmdBox(d.instalador)}
+    </div>
+    <div class="opcao">
+      <h3>Opção 2 — Extensão do VS Code</h3>
+      <p>No VS Code, abra Extensões (Ctrl+Shift+X), procure <b>Claude Code</b> (da Anthropic) e instale.</p>
+      <div class="botoes"><a class="botao" href="vscode:extension/anthropic.claude-code">Abrir no VS Code</a></div>
+    </div>
+    <div class="opcao">
+      <h3>Opção 3 — npm (se você já tem Node.js)</h3>
+      ${cmdBox("npm install -g @anthropic-ai/claude-code")}
+    </div>
+    <div class="opcao">
+      <h3>Já está instalado em outro lugar?</h3>
+      <p>Informe o caminho do <code>claude.exe</code> (ou da pasta onde ele está).</p>
+      <div class="cmd"><input id="caminhoManual" placeholder="C:\\caminho\\para\\claude.exe" value="${esc(d.caminho_salvo)}">
+        <button data-acao="caminho">Usar este</button></div>
+    </div>
+    <p class="hint">Depois de instalar, esta tela atualiza sozinha.</p>`;
+}
+
+function ajudaLogin(d) {
+  const exe = /\s/.test(d.caminho) ? `"${d.caminho}"` : d.caminho;
+  return `
+    <div class="opcao recomendada">
+      <h3>Entre na sua conta Claude</h3>
+      <p>Uma janela vai abrir e o navegador vai pedir para você entrar. É preciso um plano Claude Pro ou Max
+         (ou uma conta da API da Anthropic). Ao terminar, volte aqui: esta tela atualiza sozinha.</p>
+      <div class="botoes"><button class="primary" data-acao="login">Entrar na conta</button>
+        <span class="hint">ou rode num terminal:</span></div>
+      ${cmdBox(`${exe} auth login`)}
+    </div>`;
+}
+
+function renderVerificacao(d) {
+  const assinatura = JSON.stringify(d);
+  if (assinatura === verif.ultimo) return;     // não redesenha (preserva o que você digitou)
+  verif.ultimo = assinatura;
+
+  if (!d.instalado) {
+    const det = d.erro ? esc(d.erro) : "Não encontrei o Claude Code neste computador.";
+    check("#chkInstalado", "erro", det, ajudaInstalar(d));
+    check("#chkLogin", "pendente", "Aguardando a instalação.", "");
+    check("#chkPronto", "pendente", "");
+  } else {
+    check("#chkInstalado", "ok", `${esc(d.versao)} · ${esc(d.origem)}<br><span title="${esc(d.caminho)}">${esc(d.caminho)}</span>`, "");
+    if (d.login === true) {
+      const c = d.conta;
+      check("#chkLogin", "ok", [c.email && esc(c.email), c.plano && `plano ${esc(c.plano)}`,
+                                c.metodo && esc(c.metodo)].filter(Boolean).join(" · ") || "Conectado", "");
+    } else if (d.login === false) {
+      check("#chkLogin", "erro", "O Claude Code está instalado, mas não há conta conectada.", ajudaLogin(d));
+    } else {
+      check("#chkLogin", "aviso", esc(d.erro || "Não consegui confirmar o login."), ajudaLogin(d));
+    }
+    check("#chkPronto", d.pronto ? "ok" : "pendente",
+          d.pronto ? "Tudo certo. O app vai usar este Claude Code e a sua conta." : "");
+  }
+  $("#btnEntrar").disabled = !(d.pronto || (d.instalado && d.login === null));
+
+  // resumo no painel de processo
+  const info = $("#claudeInfo");
+  info.classList.toggle("erro", !d.pronto);
+  $("#claudeTxt").textContent = d.pronto
+    ? `Claude Code ${d.versao.split(" ")[0]} · ${d.conta.email || "conectado"}`
+    : !d.instalado ? "Claude Code não encontrado" : "Claude Code sem login";
+}
+
+async function verificar(manual = false) {
+  if (verif.rodando) return;
+  verif.rodando = true;
+  if (manual || !verif.ultimo) {
+    $("#verifAuto").textContent = "Verificando…";
+    if (!verif.ultimo) ["#chkInstalado", "#chkLogin", "#chkPronto"].forEach((id, i) =>
+      check(id, i ? "pendente" : "carregando", i ? "" : "Procurando o Claude Code…"));
+  }
+  try {
+    const r = await fetch("/api/verificar");
+    if (!r.ok) throw new Error(`Erro ${r.status}`);
+    const d = await r.json();
+    renderVerificacao(d);
+    clearTimeout(verif.timer);
+    if (d.pronto) {
+      $("#verifAuto").textContent = "";
+      if (!verif.entrou) { $("#verifAuto").textContent = "Abrindo…"; verif.timer = setTimeout(fecharVerificacao, 1200); }
+    } else if (!$("#verificacao").hidden) {
+      $("#verifAuto").textContent = "Verificando de novo a cada 5 s…";
+      verif.timer = setTimeout(() => verificar(), 5000);
+    }
+  } catch (e) {
+    $("#verifAuto").textContent = "O servidor do Caça-Vagas não respondeu. Ele ainda está aberto?";
+    clearTimeout(verif.timer); verif.timer = setTimeout(() => verificar(), 5000);
+  } finally { verif.rodando = false; }
+}
+
+function abrirVerificacao() {
+  verif.entrou = false; verif.ultimo = "";
+  $("#verificacao").hidden = false;
+  verificar(true);
+}
+function fecharVerificacao() {
+  clearTimeout(verif.timer);
+  verif.entrou = true;
+  $("#verificacao").hidden = true;
+  $("#verifAuto").textContent = "";
+}
+
+$("#btnReverificar").addEventListener("click", () => { verif.ultimo = ""; verificar(true); });
+$("#btnEntrar").addEventListener("click", fecharVerificacao);
+$("#btnIgnorar").addEventListener("click", fecharVerificacao);
+$("#btnVerAmbiente").addEventListener("click", abrirVerificacao);
+
+$("#verificacao").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.copiar) {
+    await navigator.clipboard.writeText(b.dataset.copiar).catch(() => {});
+    b.textContent = "Copiado!"; setTimeout(() => (b.textContent = "Copiar"), 1500);
+    return;
+  }
+  const acao = b.dataset.acao; if (!acao) return;
+  b.disabled = true;
+  try {
+    let r;
+    if (acao === "caminho") {
+      r = await fetch("/api/claude/caminho", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ caminho: $("#caminhoManual").value }) });
+    } else {
+      r = await fetch(`/api/acao/${acao}`, { method: "POST" });
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.detail || `Erro ${r.status}`);
+    toast(acao === "instalar" ? "Instalador aberto numa nova janela. Acompanhe por lá."
+        : acao === "login" ? "Janela de login aberta. Entre na sua conta pelo navegador."
+        : "Caminho salvo.");
+    verif.ultimo = ""; verificar(true);
+  } catch (err) { toast(err.message, 7000); }
+  finally { setTimeout(() => (b.disabled = false), 3000); }
+});
+
+// ---------- inicialização (retoma o que ficou salvo)
+abrirVerificacao();
+(async () => {
+  st = await carregarEstado();
+  if (st.local) $("#local").value = st.local;
+  if (st.modalidade) $("#modalidade").value = st.modalidade;
+  if (st.perfil) {
+    etapa("curriculo", "ok", "Analisado numa sessão anterior");
+    etapa("analise", "ok", `${st.perfil.senioridade} · ${st.perfil.anos_experiencia} anos de experiência`);
+    etapa("cargos", st.vagas.length ? "ok" : "ativo", st.vagas.length ? null : "Revise os cargos e clique em Buscar vagas");
+    estadoGeral(st.vagas.length ? "Pronto" : "Aguardando você", st.vagas.length ? "ok" : "ativo");
+  }
+  if (st.vagas.length) {
+    etapa("pesquisa", "ok", "Buscas anteriores");
+    etapa("tabela", "ok", `${st.vagas.length} vagas salvas`);
+    $("#passo3").hidden = false; modoBusca(false);
+  }
+  renderPerfil();
+  renderTabela();
+})();

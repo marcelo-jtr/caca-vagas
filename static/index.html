@@ -108,6 +108,7 @@
       <div class="acoes">
         <button id="btnParar" hidden>Parar</button>
         <button id="btnMais" hidden>Continuar buscando</button>
+        <button id="btnFila" class="primary">Fila de candidaturas</button>
         <button id="btnCsv">Exportar CSV</button>
         <button id="btnLimpar" class="ghost">Limpar</button>
       </div>
@@ -206,6 +207,57 @@
       <button id="btnEntrar" class="primary" disabled>Começar</button>
     </div>
   </div>
+</div>
+
+<!-- Candidatura assistida: o app prepara, você revisa e envia -->
+<div id="candidatura" class="gaveta-fundo" hidden>
+  <aside class="gaveta card" role="dialog" aria-modal="true" aria-labelledby="candTitulo">
+    <div class="gaveta-topo">
+      <div>
+        <span id="candFila" class="hint"></span>
+        <h2 id="candTitulo"></h2>
+        <div id="candSub" class="hint"></div>
+      </div>
+      <button id="btnFecharCand" class="ghost" aria-label="Fechar">✕</button>
+    </div>
+    <p class="hint">O Caça-Vagas <b>prepara</b> a candidatura; quem revisa e envia é você. Nada é enviado sozinho.</p>
+    <div class="botoes">
+      <a id="candLink" class="botao" href="#">Abrir a vaga ↗</a>
+      <button id="btnPreparar" class="primary">Preparar com o Claude</button>
+      <button id="btnCandChat">Preparar pelo chat do claude.ai</button>
+    </div>
+    <div id="candStatus" class="hint"></div>
+
+    <div id="candChat" class="opcao" hidden>
+      <h3>Preparar pelo chat do claude.ai</h3>
+      <p>Funciona em qualquer plano, sem custo. Cole o pedido <b>na mesma conversa</b> em que o Claude já viu o seu
+        currículo (ou numa nova, anexando o currículo) e traga a resposta.</p>
+      <div class="botoes"><button id="btnCopiarCandChat" class="primary">Copiar pedido</button>
+        <a class="botao" href="https://claude.ai/new">Abrir o claude.ai</a></div>
+      <textarea id="respostaCand" rows="5" placeholder="Cole aqui a resposta do Claude…"></textarea>
+      <div class="botoes"><button id="btnImportarCand" class="primary">Importar material</button>
+        <span id="candChatRes" class="hint"></span></div>
+    </div>
+
+    <div id="candMaterial"></div>
+
+    <details class="seguranca">
+      <summary>Antes de enviar: checagem contra golpes</summary>
+      <ul>
+        <li>O link é do site oficial da empresa ou de uma plataforma conhecida (Gupy, Greenhouse, Lever, LinkedIn…)?</li>
+        <li>Nunca pague taxa, curso ou "kit" para participar de um processo seletivo.</li>
+        <li>Não envie CPF, RG, dados bancários ou fotos de documentos antes de uma entrevista.</li>
+        <li>Desconfie de contato só por WhatsApp/Telegram ou de e-mail @gmail/@hotmail em nome de empresa grande.</li>
+        <li>Salário muito acima do mercado para pouca exigência é sinal clássico de golpe.</li>
+      </ul>
+    </details>
+
+    <div class="gaveta-rodape">
+      <span id="candEnviada" class="hint"></span>
+      <button id="btnPular">Próxima vaga →</button>
+      <button id="btnCandidatei" class="primary">Marquei: candidatei ✓</button>
+    </div>
+  </aside>
 </div>
 
 <div id="toast" hidden></div>

@@ -3,7 +3,7 @@ const $ = (s) => document.querySelector(s);
 const CHAVE = "cacaVagas.v1";
 
 // ---------- estado (salvo pelo aplicativo em estado.json, sobrevive a reinícios)
-const vazio = () => ({ sid: null, perfil: null, cargos: [], vagas: [], status: {} });
+const vazio = () => ({ sid: null, perfil: null, cargos: [], vagas: [], status: {}, candidaturas: {} });
 let st = vazio();
 let sort = { campo: "compatibilidade", asc: false };
 let controlador = null;
@@ -14,7 +14,7 @@ async function carregarEstado() {
   try {
     const r = await fetch("/api/estado");
     const j = await r.json();
-    if (j && Object.keys(j).length) return Object.assign(vazio(), j);
+    if (j && Object.keys(j).length) return Object.assign(vazio(), j, { candidaturas: j.candidaturas || {} });
   } catch { /* servidor indisponível: começa vazio */ }
   try {                                      // migra o que estava salvo no navegador (versões antigas)
     const antigo = JSON.parse(localStorage.getItem(CHAVE) || "null");
@@ -465,13 +465,20 @@ function renderTabela(destaque) {
       <td><select data-id="${v.id}">
         ${["nova", "interesse", "candidatei", "descartada"].map((o) =>
           `<option value="${o}" ${o === s ? "selected" : ""}>${o[0].toUpperCase() + o.slice(1)}</option>`).join("")}
-      </select></td>`;
+      </select>
+      ${st.candidaturas?.[v.id]?.enviada_em ? `<div class="enviada">enviada em ${esc(new Date(st.candidaturas[v.id].enviada_em).toLocaleDateString("pt-BR"))}</div>` : ""}
+      <button class="link cand" data-cand="${v.id}">${st.candidaturas?.[v.id]?.material ? "Ver candidatura" : "Candidatar"}</button></td>`;
     frag.appendChild(tr);
   }
   const tb = $("#tbody"); tb.replaceChildren(frag);
   $("#vazio").hidden = lista.length > 0;
   $("#contador").textContent = st.vagas.length ? `${lista.length} de ${st.vagas.length}` : "";
+  if (typeof atualizarBotaoFila === "function") atualizarBotaoFila();
 }
+$("#tbody").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-cand]");
+  if (b) abrirCandidatura(b.dataset.cand, false);
+});
 $("#tbody").addEventListener("change", (e) => {
   if (e.target.matches("select[data-id]")) { st.status[e.target.dataset.id] = e.target.value; salvar(); renderTabela(); }
 });
@@ -896,6 +903,194 @@ $("#btnImportar").addEventListener("click", importarResposta);
 $("#metaChat").addEventListener("input", atualizarProgressoChat);
 $("#texto").addEventListener("input", () => { if (!$("#modoChat").hidden) atualizarAnexo(); });
 $("#arquivo").addEventListener("change", () => setTimeout(atualizarAnexo, 0));
+
+// =====================================================================
+// Candidatura assistida: o app prepara o material, você revisa e envia
+// =====================================================================
+const cand = { atual: null, emFila: false, preparando: new Set() };
+
+const vagaPorId = (id) => st.vagas.find((v) => v.id === id);
+const candDe = (id) => (st.candidaturas[id] ||= {});
+
+function filaCandidaturas() {
+  return st.vagas.filter((v) => ["nova", "interesse"].includes(st.status[v.id] || "nova") && !st.candidaturas?.[v.id]?.enviada_em)
+    .sort((a, b) => b.compatibilidade - a.compatibilidade);
+}
+function atualizarBotaoFila() {
+  const n = filaCandidaturas().length;
+  $("#btnFila").textContent = n ? `Fila de candidaturas (${n})` : "Fila de candidaturas";
+  $("#btnFila").disabled = !n;
+}
+
+function abrirCandidatura(id, emFila) {
+  const v = vagaPorId(id); if (!v) return;
+  st.candidaturas ||= {};
+  cand.atual = id; cand.emFila = emFila;
+  const fila = filaCandidaturas(), pos = fila.findIndex((x) => x.id === id);
+  $("#candFila").textContent = emFila && pos >= 0 ? `Fila de candidaturas · ${pos + 1} de ${fila.length}` : "Candidatura";
+  $("#candTitulo").textContent = `${v.empresa} — ${v.cargo}`;
+  $("#candSub").innerHTML = `<span class="compat ${classe(v.compatibilidade)}">${v.compatibilidade}%</span> ${esc(v.localizacao)} · ${MODAL[v.modalidade] || "—"}`;
+  $("#candLink").href = urlSegura(v.link);
+  $("#candChat").hidden = true;
+  $("#candChatRes").textContent = ""; $("#respostaCand").value = "";
+  const c = st.candidaturas[id] || {};
+  $("#candEnviada").textContent = c.enviada_em ? `Enviada em ${new Date(c.enviada_em).toLocaleString("pt-BR")}` : "";
+  $("#btnCandidatei").textContent = c.enviada_em ? "Enviada ✓" : "Marquei: candidatei ✓";
+  $("#btnPular").hidden = !emFila;
+  statusCand(cand.preparando.has(id) ? "Preparando… acompanhe a atividade no painel Processo." : "");
+  renderMaterial();
+  $("#candidatura").hidden = false;
+  $("#candidatura .gaveta").scrollTop = 0;
+}
+function fecharCandidatura() { $("#candidatura").hidden = true; cand.atual = null; }
+function statusCand(msg, tipo = "") { $("#candStatus").textContent = msg; $("#candStatus").className = "hint " + tipo; }
+
+// "[preencha: ...]" fica destacado no texto lido; nos campos editáveis aparece como está
+const comMarcas = (t) => esc(t).replace(/\[preencha:[^\]]*\]/gi, (m) => `<span class="ph">${m}</span>`);
+
+function renderMaterial() {
+  const box = $("#candMaterial"), m = st.candidaturas[cand.atual]?.material;
+  $("#btnPreparar").textContent = m ? "Preparar de novo" : "Preparar com o Claude";
+  if (!m) { box.innerHTML = ""; return; }
+  const alertas = m.alertas || [];
+  box.innerHTML = `
+    ${alertas.length
+      ? `<div class="mat alerta"><h3>⚠ Atenção antes de se candidatar</h3><ul>${alertas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>`
+      : `<div class="mat seguro"><h3>✓ Nenhum sinal de golpe encontrado</h3><p class="hint" style="margin:0">Mesmo assim, confira a checagem abaixo antes de enviar.</p></div>`}
+    ${m.resumo_vaga ? `<p style="margin:0">${esc(m.resumo_vaga)}</p>` : ""}
+    <div class="mat"><h3>Carta de apresentação <button data-copiar-campo="carta">Copiar</button></h3>
+      <textarea data-campo="carta" rows="12">${esc(m.carta)}</textarea></div>
+    <div class="mat"><h3>Mensagem curta ao recrutador <button data-copiar-campo="mensagem">Copiar</button></h3>
+      <textarea data-campo="mensagem" rows="4">${esc(m.mensagem)}</textarea></div>
+    <div class="mat"><h3>Respostas para o formulário</h3>
+      ${(m.respostas || []).map((r, i) => `<div class="qa"><b>${esc(r.pergunta)}</b>
+        <div class="linha"><textarea data-resposta="${i}" rows="3">${esc(r.resposta)}</textarea>
+        <button data-copiar-resposta="${i}">Copiar</button></div></div>`).join("")}</div>
+    <div class="mat"><h3>Destaque estes pontos do currículo</h3><ul>${(m.destaques || []).map((d) => `<li>${comMarcas(d)}</li>`).join("")}</ul></div>
+    ${(m.como_lidar_gaps || []).length ? `<div class="mat"><h3>Como lidar com os gaps</h3><ul>${m.como_lidar_gaps.map((d) => `<li>${comMarcas(d)}</li>`).join("")}</ul></div>` : ""}
+    <p class="hint" style="margin:0">Trechos <span class="ph">[preencha: …]</span> são dados que o Claude não sabe: complete antes de enviar. Você pode editar tudo acima; fica salvo.</p>`;
+}
+
+$("#candMaterial").addEventListener("input", (e) => {
+  const m = st.candidaturas[cand.atual]?.material; if (!m) return;
+  if (e.target.dataset.campo) m[e.target.dataset.campo] = e.target.value;
+  if (e.target.dataset.resposta != null) m.respostas[+e.target.dataset.resposta].resposta = e.target.value;
+  salvar();
+});
+$("#candMaterial").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const m = st.candidaturas[cand.atual]?.material; if (!m) return;
+  const txt = b.dataset.copiarCampo ? m[b.dataset.copiarCampo] : b.dataset.copiarResposta != null ? m.respostas[+b.dataset.copiarResposta].resposta : null;
+  if (txt == null) return;
+  await navigator.clipboard.writeText(txt).catch(() => {});
+  b.textContent = "Copiado!"; setTimeout(() => (b.textContent = "Copiar"), 1400);
+  if (/\[preencha:/i.test(txt)) toast("Atenção: o texto copiado ainda tem [preencha: …] para completar.", 6000);
+});
+
+function guardarMaterial(id, bruto) {
+  const lst = (x) => Array.isArray(x) ? x.map(String).filter(Boolean) : lista(x);
+  const m = {
+    resumo_vaga: String(bruto.resumo_vaga || ""), carta: String(bruto.carta || ""), mensagem: String(bruto.mensagem || ""),
+    respostas: (Array.isArray(bruto.respostas) ? bruto.respostas : []).map((r) => ({
+      pergunta: String(r.pergunta || r.question || ""), resposta: String(r.resposta || r.answer || "") })).filter((r) => r.pergunta),
+    destaques: lst(bruto.destaques), como_lidar_gaps: lst(bruto.como_lidar_gaps || bruto.gaps), alertas: lst(bruto.alertas),
+  };
+  if (!m.carta && !m.respostas.length) throw new Error("A resposta não trouxe a carta nem as respostas. Peça de novo no formato JSON.");
+  Object.assign(candDe(id), { material: m, gerado_em: new Date().toISOString() });
+  salvar(); renderTabela();
+  if (cand.atual === id) renderMaterial();
+}
+
+async function prepararComClaude() {
+  const id = cand.atual, v = vagaPorId(id);
+  if (!st.sid) { statusCand("Este perfil veio do chat: prepare pelo chat do claude.ai.", "erro"); abrirCandChat(); return; }
+  if (cand.preparando.has(id)) return;
+  cand.preparando.add(id);
+  statusCand("Preparando… o Claude está lendo o currículo e o anúncio (cerca de 1 min).");
+  feed("info", `Preparando a candidatura: ${v.empresa} — ${v.cargo}`);
+  try {
+    const r = await fetch("/api/candidatura", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sid: st.sid, vaga: { empresa: v.empresa, cargo: v.cargo, link: v.link, localizacao: v.localizacao,
+        modalidade: v.modalidade, compatibilidade: v.compatibilidade, motivos: v.motivos, gaps: v.gaps } }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.detail || `Erro ${r.status}`), { chat: r.status === 404 }); }
+    let ok = false;
+    await lerSSE(r.body, (ev, d) => {
+      if (ev === "log") { feed(d.tipo, d.msg); if (cand.atual === id && ["pagina", "leitura", "texto"].includes(d.tipo)) statusCand(`Preparando… ${d.tipo === "pagina" ? "lendo " + dominio(d.msg) : d.msg.slice(0, 90)}`); }
+      else if (ev === "candidatura") { ok = true; guardarMaterial(id, d.material); feed("info", `Candidatura pronta: ${v.empresa}`); if (d.usd) $("#custo").textContent = custoTxt(d.usd); }
+      else if (ev === "erro") { throw Object.assign(new Error(d.msg), { chat: d.modo_chat }); }
+    });
+    if (!ok) throw new Error("A preparação terminou sem devolver o material. Tente de novo.");
+    if (cand.atual === id) statusCand("Pronto. Revise, complete os [preencha: …] e envie pelo site da vaga.", "ok");
+  } catch (e) {
+    feed("erro", e.message);
+    if (cand.atual === id) { statusCand(e.message, "erro"); if (e.chat) abrirCandChat(); }
+    else toast(e.message, 7000);
+  } finally { cand.preparando.delete(id); }
+}
+
+function pedidoCandidaturaChat(v) {
+  return `Agora prepare minha candidatura para esta vaga (eu mesmo vou revisar e enviar). Use o meu currículo desta conversa${st.modoChat ? "" : " (se ele não estiver aqui, vou anexá-lo)"} e abra o anúncio para ler os requisitos.
+
+Vaga: ${v.empresa} — ${v.cargo}
+Link: ${v.link}
+Local: ${v.localizacao || "—"} · ${MODAL[v.modalidade] || "—"}
+Por que combina: ${(v.motivos || []).join("; ")}
+Gaps: ${(v.gaps || []).join("; ")}
+
+Regras: nunca invente experiências, números ou certificações que não estejam no currículo; dados que você não sabe (pretensão salarial, disponibilidade, CNH, telefone) escreva como "[preencha: ...]"; escreva no idioma do anúncio.
+
+Responda SOMENTE com um bloco de código JSON:
+\`\`\`json
+{"resumo_vaga": "1-2 frases", "carta": "carta de apresentação de 170-250 palavras", "mensagem": "mensagem curta ao recrutador, até 600 caracteres",
+ "respostas": [{"pergunta": "...", "resposta": "..."}], "destaques": ["3-5 pontos do currículo"],
+ "como_lidar_gaps": ["..."], "alertas": ["sinais de golpe: pede pagamento, documentos antes da entrevista, só WhatsApp, salário irreal, página não oficial; vazio se nada"]}
+\`\`\`
+Em "respostas", inclua 6 a 10 perguntas comuns para esta vaga (fale sobre você, por que esta empresa, pretensão salarial, perguntas técnicas dos requisitos).`;
+}
+function abrirCandChat() { $("#candChat").hidden = false; $("#candChat").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+
+$("#btnFila").addEventListener("click", () => { const f = filaCandidaturas(); if (f.length) abrirCandidatura(f[0].id, true); });
+$("#btnFecharCand").addEventListener("click", fecharCandidatura);
+$("#candidatura").addEventListener("click", (e) => { if (e.target.id === "candidatura") fecharCandidatura(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#candidatura").hidden) fecharCandidatura(); });
+$("#btnPreparar").addEventListener("click", prepararComClaude);
+$("#btnCandChat").addEventListener("click", abrirCandChat);
+$("#btnCopiarCandChat").addEventListener("click", async () => {
+  const v = vagaPorId(cand.atual);
+  await navigator.clipboard.writeText(pedidoCandidaturaChat(v)).then(() => toast("Pedido copiado. Cole no chat do claude.ai."),
+    () => toast("Não consegui copiar o pedido."));
+});
+$("#btnImportarCand").addEventListener("click", () => {
+  const out = $("#candChatRes");
+  try {
+    const j = extrairJson($("#respostaCand").value);
+    guardarMaterial(cand.atual, Array.isArray(j) ? {} : j);
+    out.className = "hint"; out.textContent = "Material importado.";
+    $("#respostaCand").value = ""; $("#candChat").hidden = true;
+    statusCand("Pronto. Revise, complete os [preencha: …] e envie pelo site da vaga.", "ok");
+  } catch (e) { out.className = "hint"; out.style.color = "var(--low)"; out.textContent = e.message; }
+});
+$("#btnCandidatei").addEventListener("click", () => {
+  const id = cand.atual, v = vagaPorId(id), c = candDe(id);
+  if (c.enviada_em) return;
+  const m = c.material;
+  if (m && /\[preencha:/i.test(`${m.carta} ${m.mensagem} ${m.respostas.map((r) => r.resposta).join(" ")}`) &&
+      !confirm("O material ainda tem trechos [preencha: …]. Você completou isso no formulário da vaga? Marcar como enviada?")) return;
+  c.enviada_em = new Date().toISOString();
+  st.status[id] = "candidatei";
+  salvar(); renderTabela();
+  feed("info", `Candidatura enviada por você: ${v.empresa} — ${v.cargo}`);
+  toast(`Marcada como enviada: ${v.empresa}.`);
+  if (cand.emFila) proximaDaFila(id); else abrirCandidatura(id, false);
+});
+function proximaDaFila(atual) {
+  const f = filaCandidaturas().filter((v) => v.id !== atual);
+  if (!f.length) { fecharCandidatura(); toast("Fila de candidaturas concluída!"); return; }
+  const ordem = filaCandidaturas(), i = ordem.findIndex((v) => v.id === atual);
+  const prox = (i >= 0 && ordem[i + 1]) || f[0];
+  abrirCandidatura(prox.id, true);
+}
+$("#btnPular").addEventListener("click", () => proximaDaFila(cand.atual));
 
 // ---------- inicialização (retoma o que ficou salvo)
 abrirVerificacao();

@@ -11,6 +11,9 @@ instalado no seu computador, faz o trabalho de um recrutador especializado em re
 5. **Monta uma tabela** ordenada por compatibilidade. Para cada vaga traz empresa, cargo, local ou
    remoto, link direto, data de publicação, compatibilidade de 0 a 100%, **3 motivos** pelos quais o
    perfil combina e os **gaps** que podem eliminar o candidato.
+6. **Prepara cada candidatura**: carta de apresentação, mensagem ao recrutador e respostas para o
+   formulário, feitas sob medida para a vaga, mais um **alerta de golpe**. Você revisa e envia; o app
+   marca a data e passa para a próxima vaga.
 
 Todo o processo aparece ao vivo no painel **Processo**: cada busca feita, cada página aberta, as
 vagas registradas, as repetidas descartadas, o tempo e o custo. A tabela tem filtros, status por vaga
@@ -158,6 +161,32 @@ e **Entrar na conta** e um campo para informar o caminho do `claude.exe`. Ela co
 4. **Organize:** filtre por texto, compatibilidade mínima, modalidade e status. Clique no cargo para
    abrir o anúncio no seu navegador. Use **Exportar CSV** para levar ao Excel.
 5. **Continuar buscando** procura mais vagas depois, sem repetir as que você já tem.
+6. **Candidate-se:** clique em **Fila de candidaturas** (ou em **Candidatar** numa vaga). Veja a seção
+   abaixo.
+
+### Candidatura assistida
+
+O Caça-Vagas **prepara** cada candidatura; **quem envia é você**. Ele não preenche nem envia
+formulários sozinho, de propósito: LinkedIn, Indeed e Gupy proíbem robôs (e banem contas), cada
+formulário tem perguntas próprias, e uma candidatura enviada não tem volta.
+
+1. Abra a **Fila de candidaturas**: ela passa pelas vagas com status *Nova* ou *Interesse*, da maior
+   para a menor compatibilidade.
+2. Clique em **Preparar com o Claude** (ou **Preparar pelo chat do claude.ai**, em qualquer plano). O
+   Claude lê o seu currículo e o anúncio e entrega:
+   - **alertas** de golpe ou problema (pede taxa ou documentos antes da entrevista, contato só por
+     WhatsApp, salário irreal, página não oficial, vaga encerrada);
+   - **carta de apresentação** e **mensagem curta ao recrutador**;
+   - **respostas para o formulário** (fale sobre você, por que esta empresa, pretensão salarial,
+     perguntas técnicas);
+   - **pontos do currículo a destacar** e **como lidar com cada gap**.
+3. Revise e edite à vontade (fica salvo). Complete os trechos **`[preencha: …]`**: são dados que o
+   Claude não sabe e nunca inventa, como pretensão salarial e disponibilidade.
+4. Clique em **Abrir a vaga**, cole o material no site e envie.
+5. Clique em **Marquei: candidatei**: o status vira *Candidatei*, a data fica registrada e a fila passa
+   para a próxima vaga.
+
+Cada preparação leva cerca de 1 minuto e usa o seu plano Claude, sem custo adicional, como o resto do app.
 
 ### Modo pelo chat do claude.ai (sem Claude Code)
 
